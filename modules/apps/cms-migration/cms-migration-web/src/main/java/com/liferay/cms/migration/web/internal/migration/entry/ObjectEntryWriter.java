@@ -227,6 +227,10 @@ public class ObjectEntryWriter {
 			serviceContext.setAssetCategoryIds(assetEntry.getCategoryIds());
 			serviceContext.setAssetPriority(assetEntry.getPriority());
 			serviceContext.setAssetTagNames(assetEntry.getTagNames());
+
+			if (assetEntry.getPublishDate() != null) {
+				values.putIfAbsent("displayDate", assetEntry.getPublishDate());
+			}
 		}
 
 		if (MapUtil.isNotEmpty(friendlyURLMap)) {
@@ -277,6 +281,8 @@ public class ObjectEntryWriter {
 		if (modifiedDate != null) {
 			objectEntry.setModifiedDate(modifiedDate);
 		}
+
+		_updateAssetEntryDates(objectDefinition, objectEntry);
 
 		objectEntry = _objectEntryLocalService.updateObjectEntry(objectEntry);
 
@@ -527,6 +533,22 @@ public class ObjectEntryWriter {
 						(Map<String, Serializable>)entry.getValue()));
 			}
 		}
+	}
+
+	private void _updateAssetEntryDates(
+		ObjectDefinition objectDefinition, ObjectEntry objectEntry) {
+
+		AssetEntry assetEntry = _assetEntryLocalService.fetchEntry(
+			objectDefinition.getClassName(), objectEntry.getObjectEntryId());
+
+		if (assetEntry == null) {
+			return;
+		}
+
+		assetEntry.setCreateDate(objectEntry.getCreateDate());
+		assetEntry.setModifiedDate(objectEntry.getModifiedDate());
+
+		_assetEntryLocalService.updateAssetEntry(assetEntry);
 	}
 
 	private final AssetEntryLocalService _assetEntryLocalService;
