@@ -160,6 +160,7 @@ import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.PortletKeys;
 import com.liferay.portal.kernel.util.ProxyUtil;
 import com.liferay.portal.kernel.util.StringUtil;
+import com.liferay.portal.kernel.util.Time;
 import com.liferay.portal.kernel.util.UnicodeProperties;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.util.WebKeys;
@@ -1032,6 +1033,49 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 		_assertNotSearchable(
 			DLFileEntry.class.getName(), attachmentFileEntry.getFileEntryId(),
 			attachmentFileEntry.getGroupId());
+	}
+
+	@Test
+	public void testExecuteWithJournalArticleDates() throws Exception {
+		_testExecuteWithJournalArticleDates(
+			JournalTestUtil.addArticle(
+				_group.getGroupId(),
+				JournalFolderConstants.DEFAULT_PARENT_FOLDER_ID));
+	}
+
+	@Test
+	public void testExecuteWithJournalArticleDatesAndContentLinks()
+		throws Exception {
+
+		DDMForm ddmForm = DDMFormTestUtil.createDDMForm();
+
+		ddmForm.addDDMFormField(
+			DDMFormTestUtil.createDDMFormField(
+				"content", "content", DDMFormFieldTypeConstants.RICH_TEXT,
+				"html", true, false, false));
+
+		DDMStructure ddmStructure = DDMStructureTestUtil.addStructure(
+			_group.getGroupId(), JournalArticle.class.getName(), ddmForm);
+
+		JournalArticle linkedJournalArticle = JournalTestUtil.addArticle(
+			_group.getGroupId(),
+			JournalFolderConstants.DEFAULT_PARENT_FOLDER_ID);
+
+		_testExecuteWithJournalArticleDates(
+			JournalTestUtil.addArticleWithXMLContent(
+				_group.getGroupId(),
+				DDMStructureTestUtil.getSampleStructuredContent(
+					"content",
+					Collections.singletonList(
+						HashMapBuilder.put(
+							LocaleUtil.US,
+							StringBundler.concat(
+								"<p><a href=\"/w/",
+								linkedJournalArticle.getUrlTitle(), "\">",
+								RandomTestUtil.randomString(), "</a></p>")
+						).build()),
+					LocaleUtil.toLanguageId(LocaleUtil.US)),
+				ddmStructure.getStructureKey(), null));
 	}
 
 	@Test
@@ -5489,6 +5533,55 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 			_group.getCompanyId(), className,
 			ResourceConstants.SCOPE_INDIVIDUAL, String.valueOf(classPK),
 			role.getRoleId(), actionIds);
+	}
+
+	private void _testExecuteWithJournalArticleDates(
+			JournalArticle journalArticle)
+		throws Exception {
+
+		long time = (System.currentTimeMillis() / Time.SECOND) * Time.SECOND;
+
+		Date createDate = new Date(time - (Time.YEAR * 3));
+
+		journalArticle.setCreateDate(createDate);
+
+		Date modifiedDate = new Date(time - Time.YEAR);
+
+		journalArticle.setModifiedDate(modifiedDate);
+
+		Date displayDate = new Date(time - (Time.YEAR * 2));
+
+		journalArticle.setDisplayDate(displayDate);
+
+		journalArticle = _journalArticleLocalService.updateJournalArticle(
+			journalArticle);
+
+		AssetEntry assetEntry = _assetEntryLocalService.getEntry(
+			JournalArticle.class.getName(),
+			journalArticle.getResourcePrimKey());
+
+		assetEntry.setPublishDate(displayDate);
+
+		_assetEntryLocalService.updateAssetEntry(assetEntry);
+
+		_assertSuccessful(_execute(_group.getGroupId(), false));
+
+		ObjectEntry objectEntry = _getObjectEntry(journalArticle);
+
+		Assert.assertEquals(createDate, objectEntry.getCreateDate());
+		Assert.assertEquals(displayDate, objectEntry.getDisplayDate());
+		Assert.assertEquals(modifiedDate, objectEntry.getModifiedDate());
+
+		ObjectDefinition objectDefinition =
+			_objectDefinitionLocalService.getObjectDefinition(
+				objectEntry.getObjectDefinitionId());
+
+		assetEntry = _assetEntryLocalService.getEntry(
+			objectDefinition.getClassName(), objectEntry.getObjectEntryId());
+
+		Assert.assertEquals(createDate, assetEntry.getCreateDate());
+		Assert.assertEquals(modifiedDate, assetEntry.getModifiedDate());
+		Assert.assertEquals(displayDate, assetEntry.getPublishDate());
 	}
 
 	private void _withNewDepotEntry(UnsafeRunnable<Exception> unsafeRunnable)
