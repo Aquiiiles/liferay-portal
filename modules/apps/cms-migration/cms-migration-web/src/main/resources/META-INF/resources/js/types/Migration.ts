@@ -19,5 +19,6 @@ export interface IMigration {
 	statusDisplayType: LabelDisplayType;
 	statusLabel: string;
 	successful: boolean;
+	targetSpaceName?: string;
 	warnings: string[];
 }

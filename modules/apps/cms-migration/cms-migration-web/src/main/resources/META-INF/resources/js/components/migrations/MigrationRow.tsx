@@ -36,6 +36,7 @@ function MigrationRow({migration, numberFormat}: IProps) {
 		statusDisplayType,
 		statusLabel,
 		successful,
+		targetSpaceName,
 		warnings,
 	} = migration;
 
@@ -44,6 +45,18 @@ function MigrationRow({migration, numberFormat}: IProps) {
 			<ClayLayout.ContentRow noGutters="x" padded verticalAlign="center">
 				<ClayLayout.ContentCol expand>
 					<h3 className="h4">{name}</h3>
+
+					{targetSpaceName && (
+						<div>
+							{sub(
+								Liferay.Language.get('x-colon-y'),
+								Liferay.Language.get(
+									'cms-migration-target-space'
+								),
+								targetSpaceName
+							)}
+						</div>
+					)}
 
 					<div className="text-secondary">{createDate}</div>
 				</ClayLayout.ContentCol>
