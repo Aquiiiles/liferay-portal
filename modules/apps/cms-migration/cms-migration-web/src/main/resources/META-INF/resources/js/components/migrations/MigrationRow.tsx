@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: LGPL-2.1-or-later OR LicenseRef-Liferay-DXP-EULA-2.0.0-2023-06
  */
 
+import ClayAlert from '@clayui/alert';
 import ClayButton from '@clayui/button';
 import ClayIcon from '@clayui/icon';
 import ClayLabel from '@clayui/label';
@@ -98,6 +99,15 @@ function MigrationRow({migration, numberFormat}: IProps) {
 							</li>
 						))}
 					</ul>
+
+					<ClayAlert
+						displayType="info"
+						title={Liferay.Language.get('info')}
+					>
+						{Liferay.Language.get(
+							'cms-migration-reindex-required-alert'
+						)}
+					</ClayAlert>
 
 					<MigrationMessages
 						className="text-danger"
