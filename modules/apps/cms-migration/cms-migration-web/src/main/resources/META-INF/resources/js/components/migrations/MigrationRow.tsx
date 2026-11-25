@@ -35,6 +35,7 @@ function MigrationRow({migration, numberFormat}: IProps) {
 		progress,
 		statusDisplayType,
 		statusLabel,
+		successful,
 		warnings,
 	} = migration;
 
@@ -100,14 +101,16 @@ function MigrationRow({migration, numberFormat}: IProps) {
 						))}
 					</ul>
 
-					<ClayAlert
-						displayType="info"
-						title={Liferay.Language.get('info')}
-					>
-						{Liferay.Language.get(
-							'cms-migration-reindex-required-alert'
-						)}
-					</ClayAlert>
+					{successful && (
+						<ClayAlert
+							displayType="info"
+							title={Liferay.Language.get('info')}
+						>
+							{Liferay.Language.get(
+								'cms-migration-reindex-required-alert'
+							)}
+						</ClayAlert>
+					)}
 
 					<MigrationMessages
 						className="text-danger"
