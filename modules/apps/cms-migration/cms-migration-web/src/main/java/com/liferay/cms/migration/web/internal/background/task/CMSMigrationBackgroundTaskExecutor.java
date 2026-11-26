@@ -43,6 +43,7 @@ import com.liferay.cms.migration.web.internal.migration.template.InformationTemp
 import com.liferay.cms.migration.web.internal.migration.template.JournalTemplateMigrator;
 import com.liferay.cms.migration.web.internal.migration.template.WidgetTemplateGenerator;
 import com.liferay.cms.migration.web.internal.migration.template.WidgetTemplateMigrator;
+import com.liferay.cms.migration.web.internal.migration.url.FriendlyURLMapper;
 import com.liferay.depot.model.DepotEntry;
 import com.liferay.depot.service.DepotEntryGroupRelLocalService;
 import com.liferay.depot.service.DepotEntryLocalService;
@@ -390,6 +391,10 @@ public class CMSMigrationBackgroundTaskExecutor
 				_objectEntryVersionLocalService, _objectFieldLocalService,
 				_objectRelationshipLocalService);
 
+		FriendlyURLMapper friendlyURLMapper = new FriendlyURLMapper(
+			_dlAppLocalService, _friendlyURLEntryLocalService,
+			_groupLocalService, htmlReferenceRewriter, _portal);
+
 		WidgetTemplateMigrator widgetTemplateMigrator =
 			new WidgetTemplateMigrator(
 				_ddmTemplateLocalService, _groupLocalService,
@@ -428,8 +433,8 @@ public class CMSMigrationBackgroundTaskExecutor
 			_assetEntryLocalService, assetListEntryReferenceRewriter,
 			blogsEntryMigrator, cmsMigrationBackgroundTaskStatusMessageSender,
 			_depotEntryGroupRelLocalService, displayPageTemplateMigrator,
-			fileEntryMigrator, folderMigrator, _groupLocalService,
-			htmlReferenceRewriter, journalArticleMigrator,
+			fileEntryMigrator, folderMigrator, friendlyURLMapper,
+			_groupLocalService, htmlReferenceRewriter, journalArticleMigrator,
 			journalTemplateMigrator, _layoutLocalService,
 			layoutReferenceRewriter, _objectDefinitionLocalService,
 			objectDefinitionMigrator, _objectEntryLocalService,

@@ -114,6 +114,13 @@ public class CMSMigrationConstants {
 
 	public static final String PHASE_TEMPLATES = "templates";
 
+	public static final String PHASE_URL_MAPPINGS = "url-mappings";
+
 	public static final String PHASE_WIDGET_TEMPLATES = "widget-templates";
+
+	public static final String URL_MAPPING_STATUS_SITE_CONTENT = "site-content";
+
+	public static final String URL_MAPPING_STATUS_UPDATE_MANUALLY =
+		"update-manually";
 
 }

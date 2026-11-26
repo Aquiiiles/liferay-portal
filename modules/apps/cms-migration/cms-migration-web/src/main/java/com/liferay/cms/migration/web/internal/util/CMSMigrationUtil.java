@@ -7,6 +7,7 @@ package com.liferay.cms.migration.web.internal.util;
 
 import com.liferay.cms.migration.web.internal.background.task.CMSMigrationBackgroundTaskExecutor;
 import com.liferay.cms.migration.web.internal.migration.CMSMigrationReport;
+import com.liferay.cms.migration.web.internal.migration.CMSMigrationURLMapping;
 import com.liferay.depot.model.DepotEntry;
 import com.liferay.depot.service.DepotEntryLocalService;
 import com.liferay.portal.kernel.backgroundtask.BackgroundTask;
@@ -22,6 +23,7 @@ import com.liferay.portal.kernel.language.LanguageUtil;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.portlet.LiferayPortletResponse;
 import com.liferay.portal.kernel.portlet.url.builder.PortletURLBuilder;
+import com.liferay.portal.kernel.portlet.url.builder.ResourceURLBuilder;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.FastDateFormatFactoryUtil;
 import com.liferay.portal.kernel.util.GetterUtil;
@@ -33,6 +35,7 @@ import java.io.Serializable;
 
 import java.text.Format;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -241,6 +244,55 @@ public class CMSMigrationUtil {
 						"backgroundTaskId", backgroundTask.getBackgroundTaskId()
 					).buildString());
 			}
+		}
+
+		List<CMSMigrationURLMapping> cmsMigrationURLMappings =
+			cmsMigrationReport.getCMSMigrationURLMappings();
+
+		if (!cmsMigrationURLMappings.isEmpty()) {
+			jsonObject.put(
+				"urlMappings",
+				JSONUtil.put(
+					"actionRequiredCount",
+					ListUtil.count(
+						cmsMigrationURLMappings,
+						CMSMigrationURLMapping::isActionRequired)
+				).put(
+					"count", cmsMigrationURLMappings.size()
+				).put(
+					"exportURL",
+					ResourceURLBuilder.createResourceURL(
+						liferayPortletResponse
+					).setParameter(
+						"backgroundTaskId", backgroundTask.getBackgroundTaskId()
+					).setResourceID(
+						"/cms_migration/export_url_mappings"
+					).buildString()
+				).put(
+					"items",
+					JSONUtil.toJSONArray(
+						ListUtil.subList(cmsMigrationURLMappings, 0, 100),
+						cmsMigrationURLMapping -> JSONUtil.put(
+							"actionRequired",
+							cmsMigrationURLMapping.isActionRequired()
+						).put(
+							"newURL", cmsMigrationURLMapping.getNewURL()
+						).put(
+							"oldURL", cmsMigrationURLMapping.getOldURL()
+						).put(
+							"statusLabel",
+							LanguageUtil.get(
+								themeDisplay.getLocale(),
+								"cms-migration-url-mapping-status-" +
+									cmsMigrationURLMapping.getStatus())
+						).put(
+							"type",
+							LanguageUtil.get(
+								themeDisplay.getLocale(),
+								"cms-migration-" +
+									cmsMigrationURLMapping.getType())
+						))
+				));
 		}
 
 		if (backgroundTask.isInProgress()) {

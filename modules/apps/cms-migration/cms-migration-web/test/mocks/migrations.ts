@@ -23,6 +23,39 @@ export const COMPLETED_MIGRATION: IMigration = {
 	warnings: [],
 };
 
+export const COMPLETED_MIGRATION_WITH_URL_MAPPINGS: IMigration = {
+	...COMPLETED_MIGRATION,
+	backgroundTaskId: 5,
+	urlMappings: {
+		actionRequiredCount: 2,
+		count: 3,
+		exportURL: 'http://localhost/export_url_mappings',
+		items: [
+			{
+				actionRequired: true,
+				newURL: '/documents/20/0/logo.png/uuid',
+				oldURL: '/documents/d/guest/logo-png',
+				statusLabel: 'Update Manually',
+				type: 'Documents',
+			},
+			{
+				actionRequired: true,
+				newURL: '/web/guest/web-content/space/welcome',
+				oldURL: '/web/guest/w/welcome',
+				statusLabel: 'Update Manually',
+				type: 'Web Content',
+			},
+			{
+				actionRequired: false,
+				newURL: '/web/guest/web-content/space/about',
+				oldURL: '/web/guest/w/about',
+				statusLabel: 'Not Needed',
+				type: 'Web Content',
+			},
+		],
+	},
+};
+
 export const IN_PROGRESS_MIGRATION: IMigration = {
 	backgroundTaskId: 2,
 	completed: false,

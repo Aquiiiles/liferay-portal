@@ -8,6 +8,7 @@ package com.liferay.cms.migration.web.internal.model.listener.test;
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.blogs.model.BlogsEntry;
 import com.liferay.blogs.service.BlogsEntryLocalService;
+import com.liferay.counter.kernel.service.CounterLocalService;
 import com.liferay.depot.constants.DepotConstants;
 import com.liferay.depot.model.DepotEntry;
 import com.liferay.depot.model.DepotEntryGroupRel;
@@ -19,8 +20,10 @@ import com.liferay.object.service.ObjectDefinitionLocalService;
 import com.liferay.object.service.ObjectEntryLocalService;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
+import com.liferay.portal.background.task.service.BackgroundTaskLocalService;
 import com.liferay.portal.kernel.backgroundtask.BackgroundTask;
 import com.liferay.portal.kernel.backgroundtask.BackgroundTaskExecutor;
+import com.liferay.portal.kernel.backgroundtask.BackgroundTaskManager;
 import com.liferay.portal.kernel.backgroundtask.BackgroundTaskResult;
 import com.liferay.portal.kernel.backgroundtask.constants.BackgroundTaskConstants;
 import com.liferay.portal.kernel.dao.orm.DynamicQuery;
@@ -46,6 +49,7 @@ import java.io.Serializable;
 
 import java.util.HashSet;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import org.junit.After;
@@ -88,6 +92,10 @@ public class ObjectEntryReadingTimeModelListenerTest {
 
 	@After
 	public void tearDown() throws Exception {
+		if (_backgroundTaskId > 0) {
+			_backgroundTaskLocalService.deleteBackgroundTask(_backgroundTaskId);
+		}
+
 		for (DepotEntryGroupRel depotEntryGroupRel :
 				_depotEntryGroupRelLocalService.getDepotEntryGroupRels(
 					_depotEntry)) {
@@ -189,7 +197,29 @@ public class ObjectEntryReadingTimeModelListenerTest {
 				"sourceGroupId", _group.getGroupId()
 			).build();
 
-		long userId = TestPropsValues.getUserId();
+		// Add the background task without queueing it, so that the attachments
+		// of the migration have a background task
+
+		com.liferay.portal.background.task.model.BackgroundTask
+			backgroundTaskModel =
+				_backgroundTaskLocalService.createBackgroundTask(
+					_counterLocalService.increment());
+
+		backgroundTaskModel.setGroupId(_group.getGroupId());
+		backgroundTaskModel.setCompanyId(_group.getCompanyId());
+		backgroundTaskModel.setUserId(TestPropsValues.getUserId());
+		backgroundTaskModel.setName(RandomTestUtil.randomString());
+		backgroundTaskModel.setTaskExecutorClassName(
+			"com.liferay.cms.migration.web.internal.background.task." +
+				"CMSMigrationBackgroundTaskExecutor");
+
+		backgroundTaskModel = _backgroundTaskLocalService.addBackgroundTask(
+			backgroundTaskModel);
+
+		_backgroundTaskId = backgroundTaskModel.getBackgroundTaskId();
+
+		BackgroundTask backgroundTask =
+			_backgroundTaskManager.getBackgroundTask(_backgroundTaskId);
 
 		BackgroundTaskResult backgroundTaskResult =
 			_backgroundTaskExecutor.execute(
@@ -197,16 +227,13 @@ public class ObjectEntryReadingTimeModelListenerTest {
 					BackgroundTask.class.getClassLoader(),
 					new Class<?>[] {BackgroundTask.class},
 					(proxy, method, arguments) -> {
-						String methodName = method.getName();
+						if (Objects.equals(
+								method.getName(), "getTaskContextMap")) {
 
-						if (methodName.equals("getTaskContextMap")) {
 							return taskContextMap;
 						}
-						else if (methodName.equals("getUserId")) {
-							return userId;
-						}
 
-						return null;
+						return method.invoke(backgroundTask, arguments);
 					}));
 
 		Assert.assertEquals(
@@ -229,8 +256,19 @@ public class ObjectEntryReadingTimeModelListenerTest {
 	)
 	private BackgroundTaskExecutor _backgroundTaskExecutor;
 
+	private long _backgroundTaskId;
+
+	@Inject
+	private BackgroundTaskLocalService _backgroundTaskLocalService;
+
+	@Inject
+	private BackgroundTaskManager _backgroundTaskManager;
+
 	@Inject
 	private BlogsEntryLocalService _blogsEntryLocalService;
+
+	@Inject
+	private CounterLocalService _counterLocalService;
 
 	private DepotEntry _depotEntry;
 

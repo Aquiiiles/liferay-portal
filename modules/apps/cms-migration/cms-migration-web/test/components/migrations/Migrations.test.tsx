@@ -16,6 +16,7 @@ import '@testing-library/jest-dom';
 import Migrations from '../../../src/main/resources/META-INF/resources/js/components/migrations/Migrations';
 import {
 	COMPLETED_MIGRATION,
+	COMPLETED_MIGRATION_WITH_URL_MAPPINGS,
 	IN_PROGRESS_MIGRATION,
 	QUEUED_MIGRATION,
 } from '../../mocks/migrations';
@@ -94,6 +95,7 @@ describe('Migrations', () => {
 						openLogsURL: OPEN_LOGS_URL,
 						warnings: ['Warning 1'],
 					},
+					COMPLETED_MIGRATION_WITH_URL_MAPPINGS,
 					IN_PROGRESS_MIGRATION,
 				]}
 			/>
@@ -419,6 +421,181 @@ describe('Migrations', () => {
 		expect(
 			screen.getByRole('button', {name: 'cms-migration-x-warnings'})
 		).toHaveAttribute('aria-expanded', 'false');
+	});
+
+	it('lists the old URL, the new URL, and the status of every migrated item in a collapsed panel', () => {
+		render(
+			<Migrations
+				migrationIncomplete={false}
+				migrations={[COMPLETED_MIGRATION_WITH_URL_MAPPINGS]}
+			/>
+		);
+
+		expect(
+			screen.getByRole('button', {name: 'cms-migration-x-url-mappings'})
+		).toHaveAttribute('aria-expanded', 'false');
+
+		const [, documentRow, webContentRow, siteContentRow] = within(
+			screen.getByRole('table', {hidden: true})
+		).getAllByRole('row', {hidden: true});
+
+		expect(documentRow).toHaveTextContent(
+			'Documents/documents/d/guest/logo-png/documents/20/0/logo.png/uuidUpdate Manually'
+		);
+		expect(webContentRow).toHaveTextContent(
+			'Web Content/web/guest/w/welcome/web/guest/web-content/space/welcomeUpdate Manually'
+		);
+		expect(siteContentRow).toHaveTextContent(
+			'Web Content/web/guest/w/about/web/guest/web-content/space/aboutNot Needed'
+		);
+		expect(
+			screen.queryByText('cms-migration-showing-x-of-y-url-mappings')
+		).not.toBeInTheDocument();
+	});
+
+	it('tells how many old URLs must be updated manually', () => {
+		(Liferay.Language.get as jest.Mock).mockImplementation((key: string) =>
+			key === 'cms-migration-x-url-mappings-must-be-updated-manually'
+				? '{0} URL mappings must be updated manually.'
+				: key
+		);
+
+		render(
+			<Migrations
+				migrationIncomplete={false}
+				migrations={[COMPLETED_MIGRATION_WITH_URL_MAPPINGS]}
+			/>
+		);
+
+		expect(
+			screen.getByText('2 URL mappings must be updated manually.')
+		).toBeInTheDocument();
+	});
+
+	it('does not tell to update URLs manually when no old URL must be updated', () => {
+		render(
+			<Migrations
+				migrationIncomplete={false}
+				migrations={[
+					{
+						...COMPLETED_MIGRATION_WITH_URL_MAPPINGS,
+						urlMappings: {
+							...COMPLETED_MIGRATION_WITH_URL_MAPPINGS.urlMappings!,
+							actionRequiredCount: 0,
+						},
+					},
+				]}
+			/>
+		);
+
+		expect(
+			screen.queryByText(
+				'cms-migration-x-url-mappings-must-be-updated-manually'
+			)
+		).not.toBeInTheDocument();
+		expect(screen.queryByText('0')).not.toBeInTheDocument();
+	});
+
+	it('tells how many URL mappings are left out of the panel', () => {
+		(Liferay.Language.get as jest.Mock).mockImplementation(
+			(key: string) => {
+				if (key === 'cms-migration-showing-x-of-y-url-mappings') {
+					return 'Showing {0} of {1} URL mappings.';
+				}
+				else if (key === 'cms-migration-x-url-mappings') {
+					return '{0} URL Mappings';
+				}
+
+				return key;
+			}
+		);
+
+		render(
+			<Migrations
+				migrationIncomplete={false}
+				migrations={[
+					{
+						...COMPLETED_MIGRATION_WITH_URL_MAPPINGS,
+						urlMappings: {
+							...COMPLETED_MIGRATION_WITH_URL_MAPPINGS.urlMappings!,
+							count: 250,
+						},
+					},
+				]}
+			/>
+		);
+
+		expect(
+			screen.getByRole('button', {name: '250 URL Mappings'})
+		).toBeInTheDocument();
+		expect(
+			screen.getByText('Showing 3 of 250 URL mappings.', {exact: false})
+		).toBeInTheDocument();
+	});
+
+	it('links to the CSV file with every URL mapping', () => {
+		render(
+			<Migrations
+				migrationIncomplete={false}
+				migrations={[COMPLETED_MIGRATION_WITH_URL_MAPPINGS]}
+			/>
+		);
+
+		expect(
+			screen.getByRole('link', {
+				hidden: true,
+				name: 'cms-migration-download-csv Migration 1',
+			})
+		).toHaveAttribute('href', 'http://localhost/export_url_mappings');
+	});
+
+	it('keeps the URL mappings panels as the user left them after the page reloads', async () => {
+		const user = userEvent.setup();
+
+		const migrations = [
+			COMPLETED_MIGRATION_WITH_URL_MAPPINGS,
+			{
+				...COMPLETED_MIGRATION_WITH_URL_MAPPINGS,
+				backgroundTaskId: 6,
+				name: 'Migration 6',
+			},
+		];
+
+		const {unmount} = render(
+			<Migrations migrationIncomplete={false} migrations={migrations} />
+		);
+
+		await user.click(
+			screen.getAllByRole('button', {
+				name: 'cms-migration-x-url-mappings',
+			})[0]
+		);
+
+		unmount();
+
+		render(
+			<Migrations migrationIncomplete={false} migrations={migrations} />
+		);
+
+		const urlMappingsButtons = screen.getAllByRole('button', {
+			name: 'cms-migration-x-url-mappings',
+		});
+
+		expect(urlMappingsButtons[0]).toHaveAttribute('aria-expanded', 'true');
+		expect(urlMappingsButtons[1]).toHaveAttribute('aria-expanded', 'false');
+	});
+
+	it('does not show the URL mappings panel without URL mappings', () => {
+		render(
+			<Migrations
+				migrationIncomplete={false}
+				migrations={[COMPLETED_MIGRATION]}
+			/>
+		);
+
+		expect(
+			screen.queryByRole('button', {name: 'cms-migration-x-url-mappings'})
+		).not.toBeInTheDocument();
 	});
 
 	it('does not show the completed migrations panel without completed migrations', () => {
