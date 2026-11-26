@@ -7,6 +7,8 @@ package com.liferay.cms.migration.web.internal.util;
 
 import com.liferay.cms.migration.web.internal.background.task.CMSMigrationBackgroundTaskExecutor;
 import com.liferay.cms.migration.web.internal.migration.CMSMigrationReport;
+import com.liferay.depot.model.DepotEntry;
+import com.liferay.depot.service.DepotEntryLocalService;
 import com.liferay.portal.kernel.backgroundtask.BackgroundTask;
 import com.liferay.portal.kernel.backgroundtask.BackgroundTaskManager;
 import com.liferay.portal.kernel.backgroundtask.BackgroundTaskStatus;
@@ -19,13 +21,17 @@ import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.language.LanguageUtil;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
+import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.portlet.LiferayPortletResponse;
 import com.liferay.portal.kernel.portlet.url.builder.PortletURLBuilder;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.FastDateFormatFactoryUtil;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.ListUtil;
+import com.liferay.portal.kernel.util.MapUtil;
 import com.liferay.portal.kernel.util.Validator;
+
+import java.io.Serializable;
 
 import java.text.Format;
 
@@ -38,6 +44,7 @@ public class CMSMigrationUtil {
 
 	public static JSONArray getMigrationsJSONArray(
 			BackgroundTaskManager backgroundTaskManager,
+			DepotEntryLocalService depotEntryLocalService,
 			LiferayPortletResponse liferayPortletResponse, String redirect,
 			ThemeDisplay themeDisplay)
 		throws Exception {
@@ -51,8 +58,8 @@ public class CMSMigrationUtil {
 					backgroundTask2.getBackgroundTaskId(),
 					backgroundTask1.getBackgroundTaskId())),
 			backgroundTask -> _toJSONObject(
-				backgroundTask, liferayPortletResponse, redirect,
-				themeDisplay));
+				backgroundTask, depotEntryLocalService, liferayPortletResponse,
+				redirect, themeDisplay));
 	}
 
 	private static CMSMigrationReport _getCMSMigrationReport(
@@ -144,8 +151,34 @@ public class CMSMigrationUtil {
 			backgroundTaskStatus.getAttributes());
 	}
 
+	private static String _getTargetSpaceName(
+			BackgroundTask backgroundTask,
+			DepotEntryLocalService depotEntryLocalService,
+			ThemeDisplay themeDisplay)
+		throws Exception {
+
+		Map<String, Serializable> taskContextMap =
+			backgroundTask.getTaskContextMap();
+
+		if (taskContextMap == null) {
+			return null;
+		}
+
+		DepotEntry depotEntry = depotEntryLocalService.fetchDepotEntry(
+			MapUtil.getLong(taskContextMap, "depotEntryId"));
+
+		if (depotEntry == null) {
+			return null;
+		}
+
+		Group group = depotEntry.getGroup();
+
+		return group.getDescriptiveName(themeDisplay.getLocale());
+	}
+
 	private static JSONObject _toJSONObject(
 			BackgroundTask backgroundTask,
+			DepotEntryLocalService depotEntryLocalService,
 			LiferayPortletResponse liferayPortletResponse, String redirect,
 			ThemeDisplay themeDisplay)
 		throws Exception {
@@ -196,6 +229,10 @@ public class CMSMigrationUtil {
 			"successful",
 			backgroundTask.getStatus() ==
 				BackgroundTaskConstants.STATUS_SUCCESSFUL
+		).put(
+			"targetSpaceName",
+			_getTargetSpaceName(
+				backgroundTask, depotEntryLocalService, themeDisplay)
 		).put(
 			"warnings",
 			JSONFactoryUtil.createJSONArray(cmsMigrationReport.getWarnings())

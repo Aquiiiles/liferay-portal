@@ -66,7 +66,7 @@ public class CMSMigrationDisplayContext {
 		).put(
 			"migrations",
 			CMSMigrationUtil.getMigrationsJSONArray(
-				_backgroundTaskManager,
+				_backgroundTaskManager, _depotEntryLocalService,
 				PortalUtil.getLiferayPortletResponse(_renderResponse),
 				_themeDisplay.getURLCurrent(), _themeDisplay)
 		).put(

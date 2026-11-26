@@ -7,6 +7,7 @@ package com.liferay.cms.migration.web.internal.portlet.action;
 
 import com.liferay.cms.migration.web.internal.constants.CMSMigrationPortletKeys;
 import com.liferay.cms.migration.web.internal.util.CMSMigrationUtil;
+import com.liferay.depot.service.DepotEntryLocalService;
 import com.liferay.portal.kernel.backgroundtask.BackgroundTaskManager;
 import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.portlet.JSONPortletResponseUtil;
@@ -58,7 +59,7 @@ public class GetCMSMigrationsMVCResourceCommand extends BaseMVCResourceCommand {
 			JSONUtil.put(
 				"migrations",
 				CMSMigrationUtil.getMigrationsJSONArray(
-					_backgroundTaskManager,
+					_backgroundTaskManager, _depotEntryLocalService,
 					_portal.getLiferayPortletResponse(resourceResponse),
 					ParamUtil.getString(resourceRequest, "redirect"),
 					themeDisplay)));
@@ -66,6 +67,9 @@ public class GetCMSMigrationsMVCResourceCommand extends BaseMVCResourceCommand {
 
 	@Reference
 	private BackgroundTaskManager _backgroundTaskManager;
+
+	@Reference
+	private DepotEntryLocalService _depotEntryLocalService;
 
 	@Reference
 	private Portal _portal;
