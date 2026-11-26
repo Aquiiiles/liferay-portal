@@ -3,13 +3,13 @@
  * SPDX-License-Identifier: LGPL-2.1-or-later OR LicenseRef-Liferay-DXP-EULA-2.0.0-2023-06
  */
 
-import {IMigratableContentType} from '../types/MigratableContentType';
+import {IMigrationCheckbox} from '../types/MigrationCheckbox';
 
 export const CREATE_NEW_SPACE = '0';
 
 export const FORM_SESSION_KEY = 'cms-migration-form';
 
-export const MIGRATABLE_CONTENT_TYPES: IMigratableContentType[] = [
+export const MIGRATABLE_CONTENT_TYPES: IMigrationCheckbox[] = [
 	{
 		label: Liferay.Language.get('web-content'),
 		name: 'migrateJournalArticles',
@@ -25,6 +25,9 @@ export const MIGRATABLE_CONTENT_TYPES: IMigratableContentType[] = [
 		label: Liferay.Language.get('objects'),
 		name: 'migrateObjectEntries',
 	},
+];
+
+export const MIGRATION_OPTIONS: IMigrationCheckbox[] = [
 	{
 		help: Liferay.Language.get('cms-migration-rewrite-pages-help'),
 		label: Liferay.Language.get('cms-migration-rewrite-pages'),

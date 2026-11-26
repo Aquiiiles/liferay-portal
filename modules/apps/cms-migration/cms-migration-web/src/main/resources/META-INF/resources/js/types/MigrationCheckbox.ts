@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: LGPL-2.1-or-later OR LicenseRef-Liferay-DXP-EULA-2.0.0-2023-06
  */
 
-export type MigratableContentTypeName =
+export type MigrationCheckboxName =
 	| 'migrateBlogsEntries'
 	| 'migrateFileEntries'
 	| 'migrateJournalArticles'
@@ -12,9 +12,9 @@ export type MigratableContentTypeName =
 	| 'rewritePages'
 	| 'skipUnchangedEntries';
 
-export interface IMigratableContentType {
+export interface IMigrationCheckbox {
 	defaultChecked?: boolean;
 	help?: string;
 	label: string;
-	name: MigratableContentTypeName;
+	name: MigrationCheckboxName;
 }

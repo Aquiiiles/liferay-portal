@@ -17,6 +17,7 @@ import {
 	CREATE_NEW_SPACE,
 	FORM_SESSION_KEY,
 	MIGRATABLE_CONTENT_TYPES,
+	MIGRATION_OPTIONS,
 } from '../../utils/constants';
 import getForm from '../../utils/getForm';
 import HelpTooltipIcon from '../forms/HelpTooltipIcon';
@@ -81,88 +82,113 @@ export default function Configuration({
 				</ClayLayout.SheetHeader>
 
 				<ClayLayout.SheetSection>
-					<ClayForm.Group>
-						<label htmlFor={`${portletNamespace}sourceGroupId`}>
-							{Liferay.Language.get('cms-migration-source-site')}
+					<ClayLayout.Row>
+						<ClayLayout.Col md={6}>
+							<ClayForm.Group>
+								<label
+									htmlFor={`${portletNamespace}sourceGroupId`}
+								>
+									{Liferay.Language.get(
+										'cms-migration-source-site'
+									)}
 
-							<ClayIcon
-								className="ml-1 reference-mark"
-								symbol="asterisk"
-							/>
+									<ClayIcon
+										className="ml-1 reference-mark"
+										symbol="asterisk"
+									/>
 
-							<span className="hide-accessible sr-only">
-								{Liferay.Language.get('required')}
-							</span>
-						</label>
+									<span className="hide-accessible sr-only">
+										{Liferay.Language.get('required')}
+									</span>
+								</label>
 
-						<ClaySelect
-							id={`${portletNamespace}sourceGroupId`}
-							name={`${portletNamespace}sourceGroupId`}
-							onChange={(event) =>
-								updateForm('sourceGroupId', event.target.value)
-							}
-							required
-							value={form.sourceGroupId}
-						>
-							{groups.map(({label, value}) => (
-								<ClaySelect.Option
-									key={value}
-									label={label}
-									value={value}
-								/>
-							))}
-						</ClaySelect>
-					</ClayForm.Group>
+								<ClaySelect
+									id={`${portletNamespace}sourceGroupId`}
+									name={`${portletNamespace}sourceGroupId`}
+									onChange={(event) =>
+										updateForm(
+											'sourceGroupId',
+											event.target.value
+										)
+									}
+									required
+									value={form.sourceGroupId}
+								>
+									{groups.map(({label, value}) => (
+										<ClaySelect.Option
+											key={value}
+											label={label}
+											value={value}
+										/>
+									))}
+								</ClaySelect>
+							</ClayForm.Group>
+						</ClayLayout.Col>
 
-					<ClayForm.Group>
-						<label htmlFor={`${portletNamespace}depotEntryId`}>
-							{Liferay.Language.get('cms-migration-target-space')}
-						</label>
+						<ClayLayout.Col md={6}>
+							<ClayForm.Group>
+								<label
+									htmlFor={`${portletNamespace}depotEntryId`}
+								>
+									{Liferay.Language.get(
+										'cms-migration-target-space'
+									)}
+								</label>
 
-						<ClaySelect
-							id={`${portletNamespace}depotEntryId`}
-							name={`${portletNamespace}depotEntryId`}
-							onChange={(event) =>
-								updateForm('depotEntryId', event.target.value)
-							}
-							value={form.depotEntryId}
-						>
-							<ClaySelect.Option
-								label={Liferay.Language.get(
-									'cms-migration-create-new-space'
-								)}
-								value={CREATE_NEW_SPACE}
-							/>
+								<ClaySelect
+									id={`${portletNamespace}depotEntryId`}
+									name={`${portletNamespace}depotEntryId`}
+									onChange={(event) =>
+										updateForm(
+											'depotEntryId',
+											event.target.value
+										)
+									}
+									value={form.depotEntryId}
+								>
+									<ClaySelect.Option
+										label={Liferay.Language.get(
+											'cms-migration-create-new-space'
+										)}
+										value={CREATE_NEW_SPACE}
+									/>
 
-							{spaces.map(({label, value}) => (
-								<ClaySelect.Option
-									key={value}
-									label={label}
-									value={value}
-								/>
-							))}
-						</ClaySelect>
-					</ClayForm.Group>
+									{spaces.map(({label, value}) => (
+										<ClaySelect.Option
+											key={value}
+											label={label}
+											value={value}
+										/>
+									))}
+								</ClaySelect>
+							</ClayForm.Group>
 
-					{form.depotEntryId === CREATE_NEW_SPACE && (
-						<ClayForm.Group>
-							<label htmlFor={`${portletNamespace}spaceName`}>
-								{Liferay.Language.get(
-									'cms-migration-new-space-name'
-								)}
-							</label>
+							{form.depotEntryId === CREATE_NEW_SPACE && (
+								<ClayForm.Group>
+									<label
+										htmlFor={`${portletNamespace}spaceName`}
+									>
+										{Liferay.Language.get(
+											'cms-migration-new-space-name'
+										)}
+									</label>
 
-							<ClayInput
-								id={`${portletNamespace}spaceName`}
-								name={`${portletNamespace}spaceName`}
-								onChange={(event) =>
-									updateForm('spaceName', event.target.value)
-								}
-								type="text"
-								value={form.spaceName}
-							/>
-						</ClayForm.Group>
-					)}
+									<ClayInput
+										id={`${portletNamespace}spaceName`}
+										name={`${portletNamespace}spaceName`}
+										onChange={(event) =>
+											updateForm(
+												'spaceName',
+												event.target.value
+											)
+										}
+										type="text"
+										value={form.spaceName}
+									/>
+								</ClayForm.Group>
+							)}
+						</ClayLayout.Col>
+					</ClayLayout.Row>
 				</ClayLayout.SheetSection>
 
 				<ClayLayout.SheetSection>
@@ -170,27 +196,56 @@ export default function Configuration({
 						{Liferay.Language.get('cms-migration-content-types')}
 					</h3>
 
-					{MIGRATABLE_CONTENT_TYPES.map(({help, label, name}) => (
-						<ClayForm.Group
-							className="align-items-start d-flex"
-							key={name}
-						>
-							<ClayCheckbox
-								checked={form[name]}
-								containerProps={{
-									className: 'custom-control-primary mb-0',
-								}}
-								label={label}
-								name={`${portletNamespace}${name}`}
-								onChange={(event) =>
-									updateForm(name, event.target.checked)
-								}
-								value="true"
-							/>
+					<ClayLayout.Row>
+						{[
+							{
+								checkboxes: MIGRATABLE_CONTENT_TYPES,
+								legend: Liferay.Language.get('content-types'),
+							},
+							{
+								checkboxes: MIGRATION_OPTIONS,
+								legend: Liferay.Language.get('options'),
+							},
+						].map(({checkboxes, legend}) => (
+							<ClayLayout.Col
+								containerElement="fieldset"
+								key={legend}
+								md={6}
+							>
+								<legend className="sheet-tertiary-title">
+									{legend}
+								</legend>
 
-							{help && <HelpTooltipIcon message={help} />}
-						</ClayForm.Group>
-					))}
+								{checkboxes.map(({help, label, name}) => (
+									<ClayForm.Group
+										className="align-items-start d-flex"
+										key={name}
+									>
+										<ClayCheckbox
+											checked={form[name]}
+											containerProps={{
+												className:
+													'custom-control-primary mb-0',
+											}}
+											label={label}
+											name={`${portletNamespace}${name}`}
+											onChange={(event) =>
+												updateForm(
+													name,
+													event.target.checked
+												)
+											}
+											value="true"
+										/>
+
+										{help && (
+											<HelpTooltipIcon message={help} />
+										)}
+									</ClayForm.Group>
+								))}
+							</ClayLayout.Col>
+						))}
+					</ClayLayout.Row>
 
 					<ClayForm.Group>
 						<label

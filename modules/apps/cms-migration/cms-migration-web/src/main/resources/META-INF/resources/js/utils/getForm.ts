@@ -4,20 +4,26 @@
  */
 
 import {IForm, IOption} from '../types/Form';
-import {MigratableContentTypeName} from '../types/MigratableContentType';
-import {CREATE_NEW_SPACE, MIGRATABLE_CONTENT_TYPES} from './constants';
+import {MigrationCheckboxName} from '../types/MigrationCheckbox';
+import {
+	CREATE_NEW_SPACE,
+	MIGRATABLE_CONTENT_TYPES,
+	MIGRATION_OPTIONS,
+} from './constants';
 
 export default function getForm(
 	groups: IOption[],
 	spaces: IOption[],
 	storedForm: Partial<IForm> = {}
 ): IForm {
-	const migratableContentTypesChecked = Object.fromEntries(
-		MIGRATABLE_CONTENT_TYPES.map(({defaultChecked, name}) => [
-			name,
-			storedForm[name] ?? defaultChecked ?? true,
-		])
-	) as Record<MigratableContentTypeName, boolean>;
+	const checkboxesChecked = Object.fromEntries(
+		[...MIGRATABLE_CONTENT_TYPES, ...MIGRATION_OPTIONS].map(
+			({defaultChecked, name}) => [
+				name,
+				storedForm[name] ?? defaultChecked ?? true,
+			]
+		)
+	) as Record<MigrationCheckboxName, boolean>;
 
 	const storedSpace = spaces.find(
 		({value}) => value === storedForm.depotEntryId
@@ -35,7 +41,7 @@ export default function getForm(
 	const sourceGroupId = storedGroup?.value ?? groups[0]?.value ?? '';
 
 	return {
-		...migratableContentTypesChecked,
+		...checkboxesChecked,
 		depotEntryId,
 		sourceGroupId,
 		spaceName: storedForm.spaceName ?? '',
