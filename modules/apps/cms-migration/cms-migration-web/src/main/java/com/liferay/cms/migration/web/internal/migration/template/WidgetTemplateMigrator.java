@@ -373,7 +373,27 @@ public class WidgetTemplateMigrator {
 		}
 	}
 
-	private void _migrate(
+	private void _migrateBlogsEntryWidgetTemplate(
+			CMSMigrationContext cmsMigrationContext, DDMTemplate ddmTemplate,
+			String messagePrefix)
+		throws Exception {
+
+		_migrateTemplate(
+			BlogsEntry.class.getName(), cmsMigrationContext, "blog entries",
+			ddmTemplate, messagePrefix);
+	}
+
+	private void _migrateJournalArticleWidgetTemplate(
+			CMSMigrationContext cmsMigrationContext, DDMTemplate ddmTemplate,
+			String messagePrefix)
+		throws Exception {
+
+		_migrateTemplate(
+			JournalArticle.class.getName(), cmsMigrationContext,
+			"web content articles", ddmTemplate, messagePrefix);
+	}
+
+	private void _migrateTemplate(
 			String className, CMSMigrationContext cmsMigrationContext,
 			String contentName, DDMTemplate ddmTemplate, String messagePrefix)
 		throws Exception {
@@ -464,26 +484,6 @@ public class WidgetTemplateMigrator {
 					"uses serviceLocator or staticUtil to read classic " +
 						"services and must be adapted to object entries");
 		}
-	}
-
-	private void _migrateBlogsEntryWidgetTemplate(
-			CMSMigrationContext cmsMigrationContext, DDMTemplate ddmTemplate,
-			String messagePrefix)
-		throws Exception {
-
-		_migrate(
-			BlogsEntry.class.getName(), cmsMigrationContext, "blog entries",
-			ddmTemplate, messagePrefix);
-	}
-
-	private void _migrateJournalArticleWidgetTemplate(
-			CMSMigrationContext cmsMigrationContext, DDMTemplate ddmTemplate,
-			String messagePrefix)
-		throws Exception {
-
-		_migrate(
-			JournalArticle.class.getName(), cmsMigrationContext,
-			"web content articles", ddmTemplate, messagePrefix);
 	}
 
 	private void _warnUnmigratedWidgetTemplate(
