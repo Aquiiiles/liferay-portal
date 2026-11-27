@@ -5,7 +5,7 @@
 
 import ClayAlert from '@clayui/alert';
 import ClayButton from '@clayui/button';
-import ClayForm, {ClayCheckbox, ClayInput, ClaySelect} from '@clayui/form';
+import ClayForm, {ClayCheckbox, ClayInput} from '@clayui/form';
 import ClayIcon from '@clayui/icon';
 import ClayLayout from '@clayui/layout';
 import {useSessionState} from 'frontend-js-components-web';
@@ -21,6 +21,7 @@ import {
 } from '../../utils/constants';
 import getForm from '../../utils/getForm';
 import HelpTooltipIcon from '../forms/HelpTooltipIcon';
+import FormPicker from './FormPicker';
 
 interface IProps {
 	groups: IOption[];
@@ -66,6 +67,14 @@ export default function Configuration({
 			[name]: value,
 		}));
 
+	const depotEntryOptions = [
+		{
+			label: Liferay.Language.get('cms-migration-create-new-space'),
+			value: CREATE_NEW_SPACE,
+		},
+		...spaces,
+	];
+
 	return (
 		<ClayLayout.Sheet>
 			<form
@@ -87,6 +96,7 @@ export default function Configuration({
 							<ClayForm.Group>
 								<label
 									htmlFor={`${portletNamespace}sourceGroupId`}
+									id={`${portletNamespace}sourceGroupIdLabel`}
 								>
 									{Liferay.Language.get(
 										'cms-migration-source-site'
@@ -102,26 +112,17 @@ export default function Configuration({
 									</span>
 								</label>
 
-								<ClaySelect
+								<FormPicker
 									id={`${portletNamespace}sourceGroupId`}
+									items={groups}
+									labelId={`${portletNamespace}sourceGroupIdLabel`}
 									name={`${portletNamespace}sourceGroupId`}
-									onChange={(event) =>
-										updateForm(
-											'sourceGroupId',
-											event.target.value
-										)
+									onChange={(value) =>
+										updateForm('sourceGroupId', value)
 									}
 									required
 									value={form.sourceGroupId}
-								>
-									{groups.map(({label, value}) => (
-										<ClaySelect.Option
-											key={value}
-											label={label}
-											value={value}
-										/>
-									))}
-								</ClaySelect>
+								/>
 							</ClayForm.Group>
 						</ClayLayout.Col>
 
@@ -129,38 +130,23 @@ export default function Configuration({
 							<ClayForm.Group>
 								<label
 									htmlFor={`${portletNamespace}depotEntryId`}
+									id={`${portletNamespace}depotEntryIdLabel`}
 								>
 									{Liferay.Language.get(
 										'cms-migration-target-space'
 									)}
 								</label>
 
-								<ClaySelect
+								<FormPicker
 									id={`${portletNamespace}depotEntryId`}
+									items={depotEntryOptions}
+									labelId={`${portletNamespace}depotEntryIdLabel`}
 									name={`${portletNamespace}depotEntryId`}
-									onChange={(event) =>
-										updateForm(
-											'depotEntryId',
-											event.target.value
-										)
+									onChange={(value) =>
+										updateForm('depotEntryId', value)
 									}
 									value={form.depotEntryId}
-								>
-									<ClaySelect.Option
-										label={Liferay.Language.get(
-											'cms-migration-create-new-space'
-										)}
-										value={CREATE_NEW_SPACE}
-									/>
-
-									{spaces.map(({label, value}) => (
-										<ClaySelect.Option
-											key={value}
-											label={label}
-											value={value}
-										/>
-									))}
-								</ClaySelect>
+								/>
 							</ClayForm.Group>
 
 							{form.depotEntryId === CREATE_NEW_SPACE && (
@@ -289,7 +275,11 @@ export default function Configuration({
 
 				<ClayLayout.SheetFooter>
 					<ClayButton
-						disabled={migrationIncomplete || submitting}
+						disabled={
+							migrationIncomplete ||
+							!form.sourceGroupId ||
+							submitting
+						}
 						type="submit"
 					>
 						{Liferay.Language.get('cms-migration-start')}

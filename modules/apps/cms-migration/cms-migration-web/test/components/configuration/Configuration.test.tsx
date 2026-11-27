@@ -25,6 +25,10 @@ const SPACES = [
 	{label: 'Space 2', value: '20'},
 ];
 
+const SOURCE_SITE = /cms-migration-source-site/;
+
+const TARGET_SPACE = 'cms-migration-target-space';
+
 function renderConfiguration({
 	migrationIncomplete = false,
 	spaces = SPACES,
@@ -39,6 +43,11 @@ function renderConfiguration({
 			title="CMS Migration"
 		/>
 	);
+}
+
+async function pick(field: RegExp | string, option: string) {
+	await userEvent.click(screen.getByRole('combobox', {name: field}));
+	await userEvent.click(screen.getByRole('option', {name: option}));
 }
 
 async function submitConfiguration() {
@@ -102,10 +111,7 @@ describe('Configuration', () => {
 	it('posts the selected source site', async () => {
 		renderConfiguration();
 
-		await userEvent.selectOptions(
-			screen.getByLabelText(/cms-migration-source-site/),
-			'2'
-		);
+		await pick(SOURCE_SITE, 'Site 2');
 
 		const {form, onSubmit} = await submitConfiguration();
 
@@ -124,21 +130,18 @@ describe('Configuration', () => {
 				.querySelector('.lexicon-icon-asterisk')
 		).toBeInTheDocument();
 		expect(
-			screen.getByLabelText(/cms-migration-source-site/)
+			screen.getByRole('combobox', {name: SOURCE_SITE})
 		).toHaveAccessibleName(/required/);
+		expect(
+			screen.getByRole('combobox', {name: SOURCE_SITE})
+		).toBeRequired();
 	});
 
 	it('keeps the form after the page reloads', async () => {
 		const {unmount} = renderConfiguration();
 
-		await userEvent.selectOptions(
-			screen.getByLabelText(/cms-migration-source-site/),
-			'2'
-		);
-		await userEvent.selectOptions(
-			screen.getByLabelText('cms-migration-target-space'),
-			'0'
-		);
+		await pick(SOURCE_SITE, 'Site 2');
+		await pick(TARGET_SPACE, 'cms-migration-create-new-space');
 		await userEvent.type(
 			screen.getByLabelText('cms-migration-new-space-name'),
 			'New Space'
@@ -177,34 +180,25 @@ describe('Configuration', () => {
 	it('falls back to the default space when the kept one is gone', async () => {
 		const {unmount} = renderConfiguration();
 
-		await userEvent.selectOptions(
-			screen.getByLabelText(/cms-migration-source-site/),
-			'2'
-		);
-		await userEvent.selectOptions(
-			screen.getByLabelText('cms-migration-target-space'),
-			'20'
-		);
+		await pick(SOURCE_SITE, 'Site 2');
+		await pick(TARGET_SPACE, 'Space 2');
 
 		unmount();
 
 		renderConfiguration({spaces: [SPACES[0]]});
 
-		expect(screen.getByLabelText(/cms-migration-source-site/)).toHaveValue(
-			'2'
-		);
-		expect(screen.getByLabelText('cms-migration-target-space')).toHaveValue(
-			'10'
-		);
+		expect(
+			screen.getByRole('combobox', {name: SOURCE_SITE})
+		).toHaveTextContent('Site 2');
+		expect(
+			screen.getByRole('combobox', {name: TARGET_SPACE})
+		).toHaveTextContent('Space 1');
 	});
 
 	it('drops the new space from the kept form after the migration is submitted', async () => {
 		const {unmount} = renderConfiguration();
 
-		await userEvent.selectOptions(
-			screen.getByLabelText('cms-migration-target-space'),
-			'0'
-		);
+		await pick(TARGET_SPACE, 'cms-migration-create-new-space');
 		await userEvent.type(
 			screen.getByLabelText('cms-migration-new-space-name'),
 			'New Space'
@@ -222,14 +216,11 @@ describe('Configuration', () => {
 
 		renderConfiguration();
 
-		expect(screen.getByLabelText('cms-migration-target-space')).toHaveValue(
-			'10'
-		);
+		expect(
+			screen.getByRole('combobox', {name: TARGET_SPACE})
+		).toHaveTextContent('Space 1');
 
-		await userEvent.selectOptions(
-			screen.getByLabelText('cms-migration-target-space'),
-			'0'
-		);
+		await pick(TARGET_SPACE, 'cms-migration-create-new-space');
 
 		expect(
 			screen.getByLabelText('cms-migration-new-space-name')
@@ -239,10 +230,7 @@ describe('Configuration', () => {
 	it('keeps the form after the migration is submitted', async () => {
 		const {unmount} = renderConfiguration();
 
-		await userEvent.selectOptions(
-			screen.getByLabelText(/cms-migration-source-site/),
-			'2'
-		);
+		await pick(SOURCE_SITE, 'Site 2');
 		await userEvent.click(screen.getByLabelText('blogs'));
 
 		await submitConfiguration();
@@ -251,23 +239,22 @@ describe('Configuration', () => {
 
 		renderConfiguration();
 
-		expect(screen.getByLabelText(/cms-migration-source-site/)).toHaveValue(
-			'2'
-		);
+		expect(
+			screen.getByRole('combobox', {name: SOURCE_SITE})
+		).toHaveTextContent('Site 2');
 		expect(screen.getByLabelText('blogs')).not.toBeChecked();
 	});
 
-	it('lists the source sites and the target spaces', () => {
+	it('lists the option to create a new space before the target spaces', async () => {
 		renderConfiguration();
 
+		await userEvent.click(
+			screen.getByRole('combobox', {name: TARGET_SPACE})
+		);
+
 		expect(
-			screen.getByLabelText(/cms-migration-source-site/)
-		).toBeRequired();
-		expect(screen.getByRole('option', {name: 'Site 2'})).toHaveValue('2');
-		expect(
-			screen.getByRole('option', {name: 'cms-migration-create-new-space'})
-		).toHaveValue('0');
-		expect(screen.getByRole('option', {name: 'Space 2'})).toHaveValue('20');
+			screen.getAllByRole('option').map((option) => option.textContent)
+		).toEqual(['cms-migration-create-new-space', 'Space 1', 'Space 2']);
 	});
 
 	it('asks for the new space name only when creating a new space', async () => {
@@ -277,19 +264,13 @@ describe('Configuration', () => {
 			screen.queryByLabelText('cms-migration-new-space-name')
 		).not.toBeInTheDocument();
 
-		await userEvent.selectOptions(
-			screen.getByLabelText('cms-migration-target-space'),
-			'0'
-		);
+		await pick(TARGET_SPACE, 'cms-migration-create-new-space');
 
 		expect(
 			screen.getByLabelText('cms-migration-new-space-name')
 		).toHaveAttribute('name', `${PORTLET_NAMESPACE}spaceName`);
 
-		await userEvent.selectOptions(
-			screen.getByLabelText('cms-migration-target-space'),
-			'20'
-		);
+		await pick(TARGET_SPACE, 'Space 2');
 
 		expect(
 			screen.queryByLabelText('cms-migration-new-space-name')
@@ -299,10 +280,7 @@ describe('Configuration', () => {
 	it('posts the name of the new space', async () => {
 		renderConfiguration();
 
-		await userEvent.selectOptions(
-			screen.getByLabelText('cms-migration-target-space'),
-			'0'
-		);
+		await pick(TARGET_SPACE, 'cms-migration-create-new-space');
 		await userEvent.type(
 			screen.getByLabelText('cms-migration-new-space-name'),
 			'New Space'
@@ -320,9 +298,14 @@ describe('Configuration', () => {
 	it('creates a new space by default when there are no spaces', () => {
 		renderConfiguration({spaces: []});
 
-		expect(screen.getByLabelText('cms-migration-target-space')).toHaveValue(
-			'0'
-		);
+		expect(
+			screen.getByRole('combobox', {name: TARGET_SPACE})
+		).toHaveTextContent('cms-migration-create-new-space');
+		expect(
+			screen.getByRole<HTMLButtonElement>('button', {
+				name: 'cms-migration-start',
+			}).form
+		).toHaveFormValues({[`${PORTLET_NAMESPACE}depotEntryId`]: '0'});
 		expect(
 			screen.getByLabelText('cms-migration-new-space-name')
 		).toBeInTheDocument();
