@@ -5,7 +5,7 @@
 
 // eslint-disable-next-line @liferay/portal/no-cross-module-deep-import
 import {checkAccessibility} from '@liferay/layout-js-components-web/test/__lib__/index';
-import {render, screen} from '@testing-library/react';
+import {render, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 
@@ -30,12 +30,13 @@ const SOURCE_SITE = /cms-migration-source-site/;
 const TARGET_SPACE = 'cms-migration-target-space';
 
 function renderConfiguration({
+	groups = GROUPS,
 	migrationIncomplete = false,
 	spaces = SPACES,
 } = {}) {
 	return render(
 		<Configuration
-			groups={GROUPS}
+			groups={groups}
 			migrationIncomplete={migrationIncomplete}
 			portletNamespace={PORTLET_NAMESPACE}
 			spaces={spaces}
@@ -257,6 +258,14 @@ describe('Configuration', () => {
 		).toEqual(['cms-migration-create-new-space', 'Space 1', 'Space 2']);
 	});
 
+	it('disables the start button when there is no source site', () => {
+		renderConfiguration({groups: []});
+
+		expect(
+			screen.getByRole('button', {name: 'cms-migration-start'})
+		).toBeDisabled();
+	});
+
 	it('asks for the new space name only when creating a new space', async () => {
 		renderConfiguration();
 
@@ -309,6 +318,30 @@ describe('Configuration', () => {
 		expect(
 			screen.getByLabelText('cms-migration-new-space-name')
 		).toBeInTheDocument();
+	});
+
+	it('groups the content types apart from the options', () => {
+		renderConfiguration();
+
+		expect(
+			within(screen.getByRole('group', {name: 'content-types'}))
+				.getAllByRole('checkbox')
+				.map((checkbox) => checkbox.getAttribute('name'))
+		).toEqual([
+			`${PORTLET_NAMESPACE}migrateJournalArticles`,
+			`${PORTLET_NAMESPACE}migrateBlogsEntries`,
+			`${PORTLET_NAMESPACE}migrateFileEntries`,
+			`${PORTLET_NAMESPACE}migrateObjectEntries`,
+		]);
+		expect(
+			within(screen.getByRole('group', {name: 'options'}))
+				.getAllByRole('checkbox')
+				.map((checkbox) => checkbox.getAttribute('name'))
+		).toEqual([
+			`${PORTLET_NAMESPACE}rewritePages`,
+			`${PORTLET_NAMESPACE}migrateRepeatableFields`,
+			`${PORTLET_NAMESPACE}skipUnchangedEntries`,
+		]);
 	});
 
 	it('leaves out the content types that are unchecked', async () => {
@@ -412,6 +445,17 @@ describe('Configuration', () => {
 
 	it('has no accessibility violations without the warning', async () => {
 		const {container} = renderConfiguration();
+
+		await checkAccessibility({bestPractices: true, context: container});
+	});
+
+	it('has no accessibility violations with the menu of a picker open', async () => {
+		const {container} = renderConfiguration();
+
+		await pick(TARGET_SPACE, 'cms-migration-create-new-space');
+		await userEvent.click(
+			screen.getByRole('combobox', {name: TARGET_SPACE})
+		);
 
 		await checkAccessibility({bestPractices: true, context: container});
 	});
