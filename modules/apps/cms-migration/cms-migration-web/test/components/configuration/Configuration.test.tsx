@@ -111,6 +111,19 @@ describe('Configuration', () => {
 		});
 	});
 
+	it('marks the source site as required', () => {
+		renderConfiguration();
+
+		expect(
+			screen
+				.getByText('cms-migration-source-site')
+				.querySelector('.lexicon-icon-asterisk')
+		).toBeInTheDocument();
+		expect(
+			screen.getByLabelText(/cms-migration-source-site/)
+		).toHaveAccessibleName(/required/);
+	});
+
 	it('lists the source sites and the target spaces', () => {
 		renderConfiguration();
 
