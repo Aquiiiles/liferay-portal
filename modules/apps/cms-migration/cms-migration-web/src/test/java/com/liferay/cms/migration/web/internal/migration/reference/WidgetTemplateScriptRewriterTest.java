@@ -76,6 +76,16 @@ public class WidgetTemplateScriptRewriterTest {
 				"${article.getDDMStructure().getName(locale)}",
 				"${article.getDDMStructure().getNameCurrentValue()}"));
 		_assertRewrite(
+			JournalArticle.class.getName(),
+			StringBundler.concat(
+				"<#assign objectEntry = assetRenderer.getAssetObject() ",
+				"structure = objectEntry.getObjectDefinition() />",
+				"${structure.getLabel(locale)}${structure.getLabel(locale)}"),
+			StringBundler.concat(
+				"<#assign article = assetRenderer.getAssetObject() structure ",
+				"= article.getDDMStructure() />${structure.getName(locale)}",
+				"${structure.name}"));
+		_assertRewrite(
 			BlogsEntry.class.getName(),
 			"<#assign objectEntry = assetRenderer.getAssetObject() />" +
 				"${objectEntry.getTitleValue(locale.toString())}" +
@@ -294,6 +304,20 @@ public class WidgetTemplateScriptRewriterTest {
 		Assert.assertEquals(
 			SetUtil.fromArray("com.liferay.blogs.model.BlogsEntry"),
 			result.getUnsupportedReferences());
+	}
+
+	@Test
+	public void testRewriteWithUnsupportedRelatedModelMethod() {
+		WidgetTemplateScriptRewriter.Result result =
+			_widgetTemplateScriptRewriter.rewrite(
+				JournalArticle.class.getName(),
+				"<#assign article = assetRenderer.getAssetObject() />" +
+					"${article.getDDMStructure().getName(locale)}" +
+						"${article.getDDMStructure().getStructureKey()}");
+
+		Assert.assertEquals(
+			SetUtil.fromArray("getStructureKey"),
+			result.getUnsupportedMethodNames());
 	}
 
 	private void _assertRewrite(
