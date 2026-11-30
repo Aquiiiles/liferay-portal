@@ -64,6 +64,18 @@ public class WidgetTemplateScriptRewriterTest {
 			"<#assign article = assetRenderer.getArticle() />" +
 				"${article.getTitle(locale)}");
 		_assertRewrite(
+			JournalArticle.class.getName(),
+			StringBundler.concat(
+				"<#assign objectEntry = assetRenderer.getAssetObject() />",
+				"${objectEntry.getObjectDefinition().getLabel(locale)}",
+				"${objectEntry.getObjectDefinition().getLabel(locale)}",
+				"${objectEntry.getObjectDefinition().getLabel(locale)}"),
+			StringBundler.concat(
+				"<#assign article = assetRenderer.getAssetObject() />",
+				"${article.getDDMStructure().getName()}",
+				"${article.getDDMStructure().getName(locale)}",
+				"${article.getDDMStructure().getNameCurrentValue()}"));
+		_assertRewrite(
 			BlogsEntry.class.getName(),
 			"<#assign objectEntry = assetRenderer.getAssetObject() />" +
 				"${objectEntry.getTitleValue(locale.toString())}" +
