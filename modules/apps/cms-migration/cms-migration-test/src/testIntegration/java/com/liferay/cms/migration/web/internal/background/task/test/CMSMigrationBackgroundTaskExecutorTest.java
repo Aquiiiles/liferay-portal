@@ -6,8 +6,14 @@
 package com.liferay.cms.migration.web.internal.background.task.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
+import com.liferay.asset.kernel.model.AssetCategory;
 import com.liferay.asset.kernel.model.AssetEntry;
+import com.liferay.asset.kernel.model.AssetVocabulary;
+import com.liferay.asset.kernel.model.AssetVocabularyGroupRel;
+import com.liferay.asset.kernel.service.AssetCategoryLocalService;
 import com.liferay.asset.kernel.service.AssetEntryLocalService;
+import com.liferay.asset.kernel.service.AssetVocabularyGroupRelLocalService;
+import com.liferay.asset.kernel.service.AssetVocabularyLocalService;
 import com.liferay.asset.publisher.constants.AssetPublisherPortletKeys;
 import com.liferay.blogs.constants.BlogsPortletKeys;
 import com.liferay.blogs.model.BlogsEntry;
@@ -82,6 +88,7 @@ import com.liferay.object.test.util.ObjectDefinitionTestUtil;
 import com.liferay.object.test.util.ObjectRelationshipTestUtil;
 import com.liferay.object.tree.constants.TreeConstants;
 import com.liferay.petra.function.UnsafeRunnable;
+import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.io.unsync.UnsyncStringWriter;
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.StringBundler;
@@ -162,6 +169,7 @@ import com.liferay.portal.kernel.util.ProxyUtil;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.Time;
 import com.liferay.portal.kernel.util.UnicodeProperties;
+import com.liferay.portal.kernel.util.UnicodePropertiesBuilder;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
@@ -302,6 +310,107 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 			_getObjectEntry(
 				journalArticle
 			).getObjectEntryId());
+	}
+
+	@Test
+	public void testExecuteWithAssetCategories() throws Exception {
+		Group companyGroup = _groupLocalService.getCompanyGroup(
+			_group.getCompanyId());
+
+		AssetVocabulary globalAssetVocabulary = _addAssetVocabulary(
+			companyGroup.getGroupId());
+
+		DepotEntry depotEntry = _addDepotEntry();
+
+		try {
+			AssetVocabulary siteAssetVocabulary = _addAssetVocabulary(
+				_group.getGroupId());
+
+			AssetVocabulary spaceAssetVocabulary = _addAssetVocabulary(
+				_group.getGroupId());
+
+			_assetVocabularyGroupRelLocalService.addAssetVocabularyGroupRel(
+				depotEntry.getGroupId(), spaceAssetVocabulary.getVocabularyId(),
+				DepotConstants.TYPE_SPACE);
+
+			AssetCategory globalAssetCategory = _addAssetCategory(
+				globalAssetVocabulary);
+			AssetCategory siteAssetCategory = _addAssetCategory(
+				siteAssetVocabulary);
+			AssetCategory spaceAssetCategory = _addAssetCategory(
+				spaceAssetVocabulary);
+
+			long[] assetCategoryIds = {
+				globalAssetCategory.getCategoryId(),
+				siteAssetCategory.getCategoryId(),
+				spaceAssetCategory.getCategoryId()
+			};
+
+			JournalArticle journalArticle = _addJournalArticle(
+				assetCategoryIds);
+
+			_assertSuccessful(_execute(_group.getGroupId(), false));
+			_assertSuccessful(_execute(_group.getGroupId(), false));
+
+			Assert.assertArrayEquals(
+				ArrayUtil.sortedUnique(assetCategoryIds),
+				ArrayUtil.sortedUnique(_getAssetCategoryIds(journalArticle)));
+
+			_assertAssetVocabularyGroupRelGroupIds(globalAssetVocabulary);
+			_assertAssetVocabularyGroupRelGroupIds(
+				siteAssetVocabulary, _depotEntry.getGroupId());
+			_assertAssetVocabularyGroupRelGroupIds(
+				spaceAssetVocabulary, depotEntry.getGroupId(),
+				_depotEntry.getGroupId());
+		}
+		finally {
+			_assetVocabularyLocalService.deleteVocabulary(
+				globalAssetVocabulary);
+
+			_deleteDepotEntry(depotEntry);
+		}
+	}
+
+	@Test
+	public void testExecuteWithAssetCategoriesAndSiteScopedObjectEntry()
+		throws Exception {
+
+		String objectFieldName = "a" + RandomTestUtil.randomString();
+
+		_objectDefinition = _publishSiteScopedObjectDefinition(
+			_getTextObjectField(objectFieldName));
+
+		AssetCategory assetCategory = _addAssetCategory(
+			_addAssetVocabulary(_group.getGroupId()));
+
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext(_group.getGroupId());
+
+		serviceContext.setAssetCategoryIds(
+			new long[] {assetCategory.getCategoryId()});
+
+		ObjectEntry objectEntry = _objectEntryLocalService.addObjectEntry(
+			_group.getGroupId(), TestPropsValues.getUserId(),
+			_objectDefinition.getObjectDefinitionId(),
+			ObjectEntryFolderConstants.PARENT_OBJECT_ENTRY_FOLDER_ID_DEFAULT,
+			null,
+			HashMapBuilder.<String, Serializable>put(
+				objectFieldName, RandomTestUtil.randomString()
+			).build(),
+			serviceContext);
+
+		_assertAssetCategoryIds(objectEntry, assetCategory.getCategoryId());
+
+		_addJournalArticle(assetCategory.getCategoryId());
+
+		_assertSuccessful(_execute(_group.getGroupId(), false));
+
+		objectEntry = _objectEntryLocalService.updateObjectEntry(
+			TestPropsValues.getUserId(), objectEntry.getObjectEntryId(),
+			objectEntry.getObjectEntryFolderId(), objectEntry.getValues(),
+			serviceContext);
+
+		_assertAssetCategoryIds(objectEntry, assetCategory.getCategoryId());
 	}
 
 	@Test
@@ -4285,6 +4394,82 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 	}
 
 	@Test
+	public void testExecuteWithSystemAssetCategory() throws Exception {
+		AssetVocabulary systemAssetVocabulary = _addAssetVocabulary(
+			_group.getGroupId());
+
+		AssetCategory systemAssetCategory = _addAssetCategory(
+			systemAssetVocabulary);
+
+		systemAssetVocabulary.setSettings(
+			UnicodePropertiesBuilder.fastLoad(
+				systemAssetVocabulary.getSettings()
+			).put(
+				"system", true
+			).buildString());
+
+		systemAssetVocabulary =
+			_assetVocabularyLocalService.updateAssetVocabulary(
+				systemAssetVocabulary);
+
+		AssetVocabulary allSpacesSystemAssetVocabulary = _addAssetVocabulary(
+			_group.getGroupId());
+
+		AssetCategory allSpacesSystemAssetCategory = _addAssetCategory(
+			allSpacesSystemAssetVocabulary);
+
+		allSpacesSystemAssetVocabulary.setSettings(
+			UnicodePropertiesBuilder.fastLoad(
+				allSpacesSystemAssetVocabulary.getSettings()
+			).put(
+				"system", true
+			).buildString());
+
+		allSpacesSystemAssetVocabulary =
+			_assetVocabularyLocalService.updateAssetVocabulary(
+				allSpacesSystemAssetVocabulary);
+
+		_assetVocabularyGroupRelLocalService.setAssetVocabularyGroupRels(
+			allSpacesSystemAssetVocabulary.getVocabularyId(),
+			new long[] {GroupConstants.GROUP_ID_ALL},
+			DepotConstants.TYPE_SPACE);
+
+		AssetCategory siteAssetCategory = _addAssetCategory(
+			_addAssetVocabulary(_group.getGroupId()));
+
+		JournalArticle journalArticle = _addJournalArticle(
+			allSpacesSystemAssetCategory.getCategoryId(),
+			siteAssetCategory.getCategoryId(),
+			systemAssetCategory.getCategoryId());
+
+		BackgroundTaskResult backgroundTaskResult = _execute(
+			_group.getGroupId(), false);
+
+		_assertSuccessful(backgroundTaskResult);
+
+		String statusMessage = backgroundTaskResult.getStatusMessage();
+
+		Assert.assertTrue(
+			statusMessage,
+			statusMessage.contains(
+				StringBundler.concat(
+					"Skipped the category ", systemAssetCategory.getName(),
+					" of the entry CMS_MIGRATION_JOURNAL_ARTICLE_",
+					journalArticle.getResourcePrimKey())));
+
+		Assert.assertArrayEquals(
+			new long[] {
+				allSpacesSystemAssetCategory.getCategoryId(),
+				siteAssetCategory.getCategoryId()
+			},
+			_getAssetCategoryIds(journalArticle));
+
+		_assertAssetVocabularyGroupRelGroupIds(
+			allSpacesSystemAssetVocabulary, GroupConstants.GROUP_ID_ALL);
+		_assertAssetVocabularyGroupRelGroupIds(systemAssetVocabulary);
+	}
+
+	@Test
 	public void testExecuteWithUnavailableDefaultLanguage() throws Exception {
 		Map<Locale, String> contentMap = HashMapBuilder.put(
 			LocaleUtil.US, RandomTestUtil.randomString()
@@ -4642,6 +4827,22 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 		Assert.assertTrue(GetterUtil.getLong(values.get("file")) > 0);
 	}
 
+	private AssetCategory _addAssetCategory(AssetVocabulary assetVocabulary)
+		throws Exception {
+
+		return _assetCategoryLocalService.addCategory(
+			TestPropsValues.getUserId(), assetVocabulary.getGroupId(),
+			RandomTestUtil.randomString(), assetVocabulary.getVocabularyId(),
+			ServiceContextTestUtil.getServiceContext(
+				assetVocabulary.getGroupId()));
+	}
+
+	private AssetVocabulary _addAssetVocabulary(long groupId) throws Exception {
+		return _assetVocabularyLocalService.addVocabulary(
+			TestPropsValues.getUserId(), groupId, RandomTestUtil.randomString(),
+			ServiceContextTestUtil.getServiceContext(groupId));
+	}
+
 	private DepotEntry _addDepotEntry() throws Exception {
 		return _depotEntryLocalService.addDepotEntry(
 			HashMapBuilder.put(
@@ -4710,6 +4911,21 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 			RandomTestUtil.randomString(), null, description, null,
 			RandomTestUtil.randomBytes(), null, null, null,
 			ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
+	}
+
+	private JournalArticle _addJournalArticle(long... assetCategoryIds)
+		throws Exception {
+
+		JournalArticle journalArticle = JournalTestUtil.addArticle(
+			_group.getGroupId(),
+			JournalFolderConstants.DEFAULT_PARENT_FOLDER_ID);
+
+		_assetEntryLocalService.updateEntry(
+			TestPropsValues.getUserId(), _group.getGroupId(),
+			JournalArticle.class.getName(), journalArticle.getResourcePrimKey(),
+			assetCategoryIds, new String[0]);
+
+		return journalArticle;
 	}
 
 	private JournalArticle _addJournalArticleWithImage(
@@ -4863,6 +5079,42 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 
 	private DDMTemplate _addWidgetTemplate(String script) throws Exception {
 		return _addWidgetTemplate(_group.getGroupId(), script);
+	}
+
+	private void _assertAssetCategoryIds(
+		ObjectEntry objectEntry, long... assetCategoryIds) {
+
+		AssetEntry assetEntry = _assetEntryLocalService.fetchEntry(
+			_objectDefinition.getClassName(), objectEntry.getObjectEntryId());
+
+		Assert.assertArrayEquals(assetCategoryIds, assetEntry.getCategoryIds());
+	}
+
+	private void _assertAssetVocabularyGroupRelGroupIds(
+		AssetVocabulary assetVocabulary, long... groupIds) {
+
+		List<AssetVocabularyGroupRel> assetVocabularyGroupRels =
+			_assetVocabularyGroupRelLocalService.
+				getAssetVocabularyGroupRelsByVocabularyId(
+					assetVocabulary.getVocabularyId());
+
+		long[] assetVocabularyGroupRelGroupIds =
+			TransformUtil.transformToLongArray(
+				assetVocabularyGroupRels, AssetVocabularyGroupRel::getGroupId);
+
+		Arrays.sort(assetVocabularyGroupRelGroupIds);
+
+		Arrays.sort(groupIds);
+
+		Assert.assertArrayEquals(groupIds, assetVocabularyGroupRelGroupIds);
+
+		for (AssetVocabularyGroupRel assetVocabularyGroupRel :
+				assetVocabularyGroupRels) {
+
+			Assert.assertEquals(
+				DepotConstants.TYPE_SPACE,
+				assetVocabularyGroupRel.getDepotEntryType());
+		}
 	}
 
 	private void _assertNotSearchable(ObjectEntry objectEntry)
@@ -5115,6 +5367,21 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 			LocaleThreadLocal.setDefaultLocale(originalDefaultLocale);
 			LocaleThreadLocal.setSiteDefaultLocale(originalSiteDefaultLocale);
 		}
+	}
+
+	private long[] _getAssetCategoryIds(JournalArticle journalArticle)
+		throws Exception {
+
+		ObjectEntry objectEntry = _getObjectEntry(journalArticle);
+
+		ObjectDefinition objectDefinition =
+			_objectDefinitionLocalService.getObjectDefinition(
+				objectEntry.getObjectDefinitionId());
+
+		AssetEntry assetEntry = _assetEntryLocalService.getEntry(
+			objectDefinition.getClassName(), objectEntry.getObjectEntryId());
+
+		return assetEntry.getCategoryIds();
 	}
 
 	private PortletPreferences _getAssetPublisherPortletPreferences(
@@ -5616,7 +5883,17 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 	private Group _anotherGroup;
 
 	@Inject
+	private AssetCategoryLocalService _assetCategoryLocalService;
+
+	@Inject
 	private AssetEntryLocalService _assetEntryLocalService;
+
+	@Inject
+	private AssetVocabularyGroupRelLocalService
+		_assetVocabularyGroupRelLocalService;
+
+	@Inject
+	private AssetVocabularyLocalService _assetVocabularyLocalService;
 
 	@Inject(
 		filter = "background.task.executor.class.name=com.liferay.cms.migration.web.internal.background.task.CMSMigrationBackgroundTaskExecutor"
