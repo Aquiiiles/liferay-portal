@@ -10,10 +10,6 @@ package com.liferay.cms.migration.web.internal.constants;
  */
 public class CMSMigrationPortletKeys {
 
-	public static final String CMS_CONTENT_DISPLAY =
-		"com_liferay_cms_migration_web_internal_portlet_" +
-			"CMSContentDisplayPortlet";
-
 	public static final String CMS_MIGRATION =
 		"com_liferay_cms_migration_web_internal_portlet_CMSMigrationPortlet";
 
