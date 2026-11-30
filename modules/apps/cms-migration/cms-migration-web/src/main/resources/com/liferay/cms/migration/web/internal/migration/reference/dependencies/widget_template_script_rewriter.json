@@ -64,6 +64,18 @@
 					"to": ".getAssetObject()"
 				},
 				{
+					"from": "[$ENTRY$].getDDMStructure().getName()",
+					"to": "[$ENTRY$].getObjectDefinition().getLabel(locale)"
+				},
+				{
+					"from": "[$ENTRY$].getDDMStructure().getName(locale)",
+					"to": "[$ENTRY$].getObjectDefinition().getLabel(locale)"
+				},
+				{
+					"from": "[$ENTRY$].getDDMStructure().getNameCurrentValue()",
+					"to": "[$ENTRY$].getObjectDefinition().getLabel(locale)"
+				},
+				{
 					"from": "[$ENTRY$].getDescription()",
 					"to": "(([$ENTRY$].getValues().description_i18n[locale.toString()])!([$ENTRY$].getValues().description)!\"\")"
 				},
