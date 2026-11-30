@@ -4174,6 +4174,39 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 	}
 
 	@Test
+	public void testExecuteWithStagingSourceGroupAndDocumentLibraryWidget()
+		throws Exception {
+
+		_anotherGroup = GroupTestUtil.addGroup();
+
+		GroupTestUtil.enableLocalStaging(_anotherGroup);
+
+		ServiceContextThreadLocal.popServiceContext();
+
+		Group stagingGroup = _anotherGroup.getStagingGroup();
+
+		Layout layout = LayoutTestUtil.addTypePortletLayout(stagingGroup);
+
+		LayoutTestUtil.addPortletToLayout(
+			layout, PortletKeys.DOCUMENT_LIBRARY,
+			HashMapBuilder.put(
+				"selectedGroupExternalReferenceCode",
+				new String[] {stagingGroup.getExternalReferenceCode()}
+			).build());
+
+		BackgroundTaskResult backgroundTaskResult = _execute(
+			stagingGroup.getGroupId(), true);
+
+		_assertSuccessful(backgroundTaskResult);
+
+		String statusMessage = backgroundTaskResult.getStatusMessage();
+
+		Assert.assertTrue(
+			statusMessage,
+			statusMessage.contains(_getDocumentLibraryWidgetWarning(layout)));
+	}
+
+	@Test
 	public void testExecuteWithUnavailableDefaultLanguage() throws Exception {
 		Map<Locale, String> contentMap = HashMapBuilder.put(
 			LocaleUtil.US, RandomTestUtil.randomString()
