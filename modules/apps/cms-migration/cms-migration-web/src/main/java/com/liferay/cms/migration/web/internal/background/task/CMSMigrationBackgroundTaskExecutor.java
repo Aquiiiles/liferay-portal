@@ -30,6 +30,7 @@ import com.liferay.cms.migration.web.internal.migration.reference.AssetQueryRefe
 import com.liferay.cms.migration.web.internal.migration.reference.HTMLReferenceRewriter;
 import com.liferay.cms.migration.web.internal.migration.reference.InfoItemReferenceMapper;
 import com.liferay.cms.migration.web.internal.migration.reference.JSONReferenceRewriter;
+import com.liferay.cms.migration.web.internal.migration.reference.JournalTemplateScriptRewriter;
 import com.liferay.cms.migration.web.internal.migration.reference.LayoutReferenceRewriter;
 import com.liferay.cms.migration.web.internal.migration.reference.PortletReferenceRewriter;
 import com.liferay.cms.migration.web.internal.migration.reference.SiteNavigationMenuItemReferenceRewriter;
@@ -325,7 +326,8 @@ public class CMSMigrationBackgroundTaskExecutor
 
 		JournalTemplateMigrator journalTemplateMigrator =
 			new JournalTemplateMigrator(
-				_ddmTemplateLocalService, infoItemReferenceMapper, _portal,
+				_ddmTemplateLocalService, infoItemReferenceMapper,
+				new JournalTemplateScriptRewriter(_jsonFactory), _portal,
 				_templateEntryLocalService);
 
 		DisplayPageTemplateMigrator displayPageTemplateMigrator =

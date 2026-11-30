@@ -2340,8 +2340,8 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 
 		String script = migratedDDMTemplate.getScript();
 
-		Assert.assertTrue(
-			script.contains("cmsMigrationContext[\"fieldsetFieldSet\"]"));
+		Assert.assertFalse(
+			script, script.contains("cmsMigrationTemplateContextHelper"));
 	}
 
 	@Test

@@ -1,0 +1,52 @@
+{
+	"changedReservedVariableNames": [
+		"reserved-article-create-date",
+		"reserved-article-display-date",
+		"reserved-article-modified-date"
+	],
+	"reservedVariables": {
+		"reserved-article-author-name": "ObjectEntry_author",
+		"reserved-article-create-date": "ObjectEntry_createDate",
+		"reserved-article-description": "ObjectField_description",
+		"reserved-article-display-date": "ObjectEntry_displayDate",
+		"reserved-article-external-reference-code": "ObjectEntry_externalReferenceCode",
+		"reserved-article-id": "ObjectEntry_objectEntryId",
+		"reserved-article-id_": "ObjectEntry_objectEntryId",
+		"reserved-article-modified-date": "ObjectEntry_modifiedDate",
+		"reserved-article-resource-prim-key": "ObjectEntry_objectEntryId",
+		"reserved-article-title": "ObjectField_title"
+	},
+	"tokens": {
+		"article_resource_pk": "${.vars[\"ObjectEntry_objectEntryId\"].getData()}",
+		"cdn_host": "${themeDisplay.getCDNHost()}",
+		"company_group_id": "${themeDisplay.getCompanyGroupId()?c}",
+		"company_id": "${themeDisplay.getCompanyId()?c}",
+		"friendly_url_current": "${themeDisplay.getLayout().isPrivateLayout()?then(themeDisplay.getPathFriendlyURLPrivateGroup(), themeDisplay.getPathFriendlyURLPublic())}",
+		"friendly_url_private_group": "${themeDisplay.getPathFriendlyURLPrivateGroup()}",
+		"friendly_url_private_user": "${themeDisplay.getPathFriendlyURLPrivateUser()}",
+		"friendly_url_public": "${themeDisplay.getPathFriendlyURLPublic()}",
+		"group_friendly_url": "${themeDisplay.getSiteGroup().getFriendlyURL()}",
+		"image_path": "${themeDisplay.getPathImage()}",
+		"layout_set_friendly_url": "${themeDisplay.getLayout().isPrivateLayout()?then(themeDisplay.getPathFriendlyURLPrivateGroup(), themeDisplay.getPathFriendlyURLPublic())}${themeDisplay.getSiteGroup().getFriendlyURL()}",
+		"main_path": "${themeDisplay.getPathMain()}",
+		"portal_ctx": "${themeDisplay.getPathContext()}",
+		"portal_url": "${themeDisplay.getURLPortal()}",
+		"protocol": "${themeDisplay.isSecure()?then(\"https\", \"http\")}",
+		"root_path": "${themeDisplay.getPathContext()}",
+		"scope_group_id": "${themeDisplay.getScopeGroupId()?c}",
+		"site_group_id": "${themeDisplay.getSiteGroupId()?c}",
+		"theme_image_path": "${themeDisplay.getPathThemeImages()}"
+	},
+	"unsupportedReferences": [
+		"journalContent",
+		"journalContentUtil",
+		"reserved-article-asset-tag-names",
+		"reserved-article-author-comments",
+		"reserved-article-author-email-address",
+		"reserved-article-author-id",
+		"reserved-article-author-job-title",
+		"reserved-article-small-image-url",
+		"reserved-article-url-title",
+		"reserved-article-version"
+	]
+}
