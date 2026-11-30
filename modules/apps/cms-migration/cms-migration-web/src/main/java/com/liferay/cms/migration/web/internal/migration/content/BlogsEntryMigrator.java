@@ -106,8 +106,9 @@ public class BlogsEntryMigrator {
 		if (cmsMigrationContext.isSkipUnchangedEntries() &&
 			_objectEntryWriter.isUnchangedObjectEntry(
 				blogsEntry.isApproved(), BlogsEntry.class.getName(),
-				blogsEntry.getEntryId(), blogsEntry.getModifiedDate(),
-				objectDefinition, objectEntry, objectEntryFolderId)) {
+				blogsEntry.getEntryId(), cmsMigrationContext,
+				blogsEntry.getModifiedDate(), objectDefinition, objectEntry,
+				objectEntryFolderId)) {
 
 			_objectEntryWriter.registerUnchangedObjectEntry(
 				BlogsEntry.class.getName(), blogsEntry.getEntryId(),
