@@ -39,6 +39,7 @@ import com.liferay.cms.migration.web.internal.migration.structure.ObjectDefiniti
 import com.liferay.cms.migration.web.internal.migration.structure.StructureEditPageResetter;
 import com.liferay.cms.migration.web.internal.migration.template.DisplayPageTemplateMigrator;
 import com.liferay.cms.migration.web.internal.migration.template.JournalTemplateMigrator;
+import com.liferay.cms.migration.web.internal.migration.template.WidgetTemplateGenerator;
 import com.liferay.cms.migration.web.internal.migration.template.WidgetTemplateMigrator;
 import com.liferay.depot.model.DepotEntry;
 import com.liferay.depot.service.DepotEntryGroupRelLocalService;
@@ -394,7 +395,9 @@ public class CMSMigrationBackgroundTaskExecutor
 				_portal, _portletPreferencesLocalService,
 				_repositoryLocalService, _resourceActions,
 				_resourceLocalService, _resourcePermissionLocalService,
-				_saxReader, widgetTemplateMigrator);
+				_saxReader,
+				new WidgetTemplateGenerator(_ddmTemplateLocalService, _portal),
+				widgetTemplateMigrator);
 
 		SiteNavigationMenuItemReferenceRewriter
 			siteNavigationMenuItemReferenceRewriter =

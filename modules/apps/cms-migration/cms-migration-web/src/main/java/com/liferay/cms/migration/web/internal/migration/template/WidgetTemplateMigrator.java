@@ -8,11 +8,9 @@ package com.liferay.cms.migration.web.internal.migration.template;
 import com.liferay.asset.kernel.model.AssetEntry;
 import com.liferay.asset.publisher.constants.AssetPublisherPortletKeys;
 import com.liferay.blogs.model.BlogsEntry;
-import com.liferay.cms.migration.web.internal.constants.CMSMigrationConstants;
 import com.liferay.cms.migration.web.internal.migration.CMSMigrationContext;
 import com.liferay.cms.migration.web.internal.migration.CMSMigrationReport;
 import com.liferay.cms.migration.web.internal.migration.reference.WidgetTemplateScriptRewriter;
-import com.liferay.dynamic.data.mapping.constants.DDMTemplateConstants;
 import com.liferay.dynamic.data.mapping.model.DDMTemplate;
 import com.liferay.dynamic.data.mapping.service.DDMTemplateLocalService;
 import com.liferay.journal.model.JournalArticle;
@@ -26,10 +24,7 @@ import com.liferay.portal.kernel.model.PortletPreferencesTable;
 import com.liferay.portal.kernel.portlet.PortletIdCodec;
 import com.liferay.portal.kernel.service.PortletPreferenceValueLocalService;
 import com.liferay.portal.kernel.service.PortletPreferencesLocalService;
-import com.liferay.portal.kernel.template.TemplateConstants;
 import com.liferay.portal.kernel.util.GetterUtil;
-import com.liferay.portal.kernel.util.HashMapBuilder;
-import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.SetUtil;
 import com.liferay.portal.kernel.util.StringUtil;
@@ -71,40 +66,6 @@ public class WidgetTemplateMigrator {
 			portletPreferenceValueLocalService;
 		_saxReader = saxReader;
 		_widgetTemplateScriptRewriter = widgetTemplateScriptRewriter;
-	}
-
-	public String getBlogsWidgetTemplateKey(
-			CMSMigrationContext cmsMigrationContext)
-		throws Exception {
-
-		long classNameId = _portal.getClassNameId(AssetEntry.class);
-
-		DDMTemplate ddmTemplate = _ddmTemplateLocalService.fetchTemplate(
-			cmsMigrationContext.getSourceGroupId(), classNameId,
-			_BLOGS_WIDGET_TEMPLATE_KEY);
-
-		if (ddmTemplate != null) {
-			return ddmTemplate.getTemplateKey();
-		}
-
-		ddmTemplate = _ddmTemplateLocalService.addTemplate(
-			CMSMigrationConstants.
-				EXTERNAL_REFERENCE_CODE_PREFIX_WIDGET_TEMPLATE + "BLOGS",
-			cmsMigrationContext.getUserId(),
-			cmsMigrationContext.getSourceGroupId(), classNameId, 0,
-			_portal.getClassNameId(PortletDisplayTemplate.class),
-			_BLOGS_WIDGET_TEMPLATE_KEY,
-			HashMapBuilder.put(
-				LocaleUtil.getSiteDefault(), "Blogs (CMS Migration)"
-			).build(),
-			null, DDMTemplateConstants.TEMPLATE_TYPE_DISPLAY, StringPool.BLANK,
-			TemplateConstants.LANG_TYPE_FTL,
-			StringUtil.read(
-				WidgetTemplateMigrator.class, "dependencies/blogs_entries.ftl"),
-			true, false, StringPool.BLANK, null,
-			cmsMigrationContext.getServiceContext());
-
-		return ddmTemplate.getTemplateKey();
 	}
 
 	public void migrate(CMSMigrationContext cmsMigrationContext) {
@@ -507,9 +468,6 @@ public class WidgetTemplateMigrator {
 						"object entries");
 		}
 	}
-
-	private static final String _BLOGS_WIDGET_TEMPLATE_KEY =
-		"CMS-MIGRATION-BLOGS";
 
 	private static final Pattern _staticUtilPattern = Pattern.compile(
 		"staticUtil\\[\\s*[\"']com\\.liferay\\.(?:blogs|journal)\\.");

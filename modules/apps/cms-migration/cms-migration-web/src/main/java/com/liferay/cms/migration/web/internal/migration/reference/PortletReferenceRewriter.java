@@ -11,9 +11,9 @@ import com.liferay.asset.publisher.constants.AssetPublisherPortletKeys;
 import com.liferay.asset.publisher.util.AssetPublisherHelper;
 import com.liferay.blogs.constants.BlogsPortletKeys;
 import com.liferay.blogs.model.BlogsEntry;
-import com.liferay.cms.migration.web.internal.constants.CMSMigrationPortletKeys;
 import com.liferay.cms.migration.web.internal.migration.CMSMigrationContext;
 import com.liferay.cms.migration.web.internal.migration.CMSMigrationLayoutUtil;
+import com.liferay.cms.migration.web.internal.migration.template.WidgetTemplateGenerator;
 import com.liferay.cms.migration.web.internal.migration.template.WidgetTemplateMigrator;
 import com.liferay.document.library.constants.DLPortletKeys;
 import com.liferay.fragment.constants.FragmentConstants;
@@ -76,9 +76,9 @@ import java.util.Set;
 /**
  * Repoints the widgets of a layout. Web Content Display widgets render the
  * migrated entry with the migrated template, as Content Display fragments on
- * content pages and as CMS Content Display widgets on widget pages, Asset
- * Publishers select the migrated entries, and Blogs widgets become Asset
- * Publishers with a widget template that reproduces the Blogs abstract view.
+ * content pages and as Asset Publishers on widget pages, Asset Publishers
+ * select the migrated entries, and Blogs widgets become Asset Publishers with
+ * a widget template that reproduces the Blogs abstract view.
  *
  * @author Lino Alves
  */
@@ -99,7 +99,8 @@ public class PortletReferenceRewriter {
 		ResourceActions resourceActions,
 		ResourceLocalService resourceLocalService,
 		ResourcePermissionLocalService resourcePermissionLocalService,
-		SAXReader saxReader, WidgetTemplateMigrator widgetTemplateMigrator) {
+		SAXReader saxReader, WidgetTemplateGenerator widgetTemplateGenerator,
+		WidgetTemplateMigrator widgetTemplateMigrator) {
 
 		_assetEntryLocalService = assetEntryLocalService;
 		_assetPublisherHelper = assetPublisherHelper;
@@ -117,6 +118,7 @@ public class PortletReferenceRewriter {
 		_resourceLocalService = resourceLocalService;
 		_resourcePermissionLocalService = resourcePermissionLocalService;
 		_saxReader = saxReader;
+		_widgetTemplateGenerator = widgetTemplateGenerator;
 		_widgetTemplateMigrator = widgetTemplateMigrator;
 	}
 
@@ -495,7 +497,7 @@ public class PortletReferenceRewriter {
 			new String[] {portletPreferences.getValue("pageDelta", "5")});
 
 		String blogsWidgetTemplateKey =
-			_widgetTemplateMigrator.getBlogsWidgetTemplateKey(
+			_widgetTemplateGenerator.getBlogsWidgetTemplateKey(
 				cmsMigrationContext);
 
 		preferences.put(
@@ -727,25 +729,82 @@ public class PortletReferenceRewriter {
 			}
 		}
 		else {
-			Map<String, String[]> preferences = _copyDecorationPreferences(
-				portletPreferences);
-
-			preferences.put(
-				"objectEntryId",
-				new String[] {String.valueOf(objectEntry.getObjectEntryId())});
-			preferences.put(
-				"templateEntryId",
-				new String[] {String.valueOf(templateEntryId)});
-
-			_replacePortlet(
-				layout, portletId, CMSMigrationPortletKeys.CMS_CONTENT_DISPLAY,
-				preferences);
+			_replaceWithAssetPublisher(
+				cmsMigrationContext, layout, objectEntry, portletId,
+				portletPreferences, templateEntryId);
 		}
 
 		cmsMigrationContext.getCMSMigrationReport(
 		).increment(
 			"widgets"
 		);
+	}
+
+	private void _replaceWithAssetPublisher(
+			CMSMigrationContext cmsMigrationContext, Layout layout,
+			ObjectEntry objectEntry, String portletId,
+			PortletPreferences portletPreferences, long templateEntryId)
+		throws Exception {
+
+		Document document = _saxReader.createDocument(StringPool.UTF8);
+
+		Element assetEntryElement = document.addElement("asset-entry");
+
+		Element assetEntryTypeElement = assetEntryElement.addElement(
+			"asset-entry-type");
+
+		ObjectDefinition objectDefinition =
+			_infoItemReferenceMapper.getObjectDefinition(objectEntry);
+
+		assetEntryTypeElement.addText(objectDefinition.getClassName());
+
+		Element assetEntryUuidElement = assetEntryElement.addElement(
+			"asset-entry-uuid");
+
+		assetEntryUuidElement.addText(objectEntry.getUuid());
+
+		Map<String, String[]> preferences = _copyDecorationPreferences(
+			portletPreferences);
+
+		preferences.put(
+			"assetEntryXml",
+			new String[] {document.formattedString(StringPool.BLANK)});
+
+		String contentDisplayWidgetTemplateKey =
+			_widgetTemplateGenerator.getContentDisplayWidgetTemplateKey(
+				cmsMigrationContext);
+
+		preferences.put(
+			"displayStyle",
+			new String[] {
+				PortletDisplayTemplate.DISPLAY_STYLE_PREFIX +
+					contentDisplayWidgetTemplateKey
+			});
+
+		Group sourceGroup = cmsMigrationContext.getSourceGroup();
+
+		preferences.put(
+			"displayStyleGroupExternalReferenceCode",
+			new String[] {sourceGroup.getExternalReferenceCode()});
+
+		preferences.put(
+			"scopeIds",
+			new String[] {
+				_assetPublisherHelper.getScopeId(
+					cmsMigrationContext.getDepotGroup(), layout.getGroupId())
+			});
+		preferences.put("selectionStyle", new String[] {"manual"});
+		preferences.put("showAddContentButton", new String[] {"false"});
+
+		if (templateEntryId > 0) {
+			preferences.put(
+				"templateEntryId",
+				new String[] {String.valueOf(templateEntryId)});
+		}
+
+		_replacePortlet(
+			layout, portletId, AssetPublisherPortletKeys.ASSET_PUBLISHER,
+			preferences);
 	}
 
 	private boolean _replaceWithContentDisplayFragment(
@@ -1118,6 +1177,7 @@ public class PortletReferenceRewriter {
 	private final ResourcePermissionLocalService
 		_resourcePermissionLocalService;
 	private final SAXReader _saxReader;
+	private final WidgetTemplateGenerator _widgetTemplateGenerator;
 	private final WidgetTemplateMigrator _widgetTemplateMigrator;
 
 }

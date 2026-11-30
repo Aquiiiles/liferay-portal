@@ -755,7 +755,7 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 			List<String> portletIds = layoutTypePortlet.getPortletIds();
 
 			String newPortletId = PortletIdCodec.encode(
-				_CMS_CONTENT_DISPLAY_PORTLET_NAME,
+				AssetPublisherPortletKeys.ASSET_PUBLISHER,
 				PortletIdCodec.decodeInstanceId(globalPortletId));
 
 			Assert.assertTrue(portletIds.contains(newPortletId));
@@ -769,9 +769,8 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 					PortletKeys.PREFS_OWNER_TYPE_LAYOUT, layout.getPlid(),
 					newPortletId);
 
-			Assert.assertEquals(
-				String.valueOf(objectEntry.getObjectEntryId()),
-				portletPreferences.getValue("objectEntryId", StringPool.BLANK));
+			_assertContentDisplayAssetPublisher(
+				objectEntry, portletPreferences);
 
 			Assert.assertNotNull(
 				_depotEntryGroupRelLocalService.
@@ -2772,7 +2771,7 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 			(LayoutTypePortlet)portletLayout.getLayoutType();
 
 		String newPortletId = PortletIdCodec.encode(
-			_CMS_CONTENT_DISPLAY_PORTLET_NAME,
+			AssetPublisherPortletKeys.ASSET_PUBLISHER,
 			PortletIdCodec.decodeInstanceId(portletId));
 
 		Assert.assertTrue(
@@ -2794,9 +2793,13 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 				PortletKeys.PREFS_OWNER_TYPE_LAYOUT, portletLayout.getPlid(),
 				newPortletId);
 
-		Assert.assertEquals(
-			String.valueOf(objectEntry.getObjectEntryId()),
-			portletPreferences.getValue("objectEntryId", StringPool.BLANK));
+		_assertContentDisplayAssetPublisher(objectEntry, portletPreferences);
+
+		String content = _renderAssetPublisherWidgetTemplate(
+			portletLayout, objectEntry, "CMS-MIGRATION-CONTENT-DISPLAY");
+
+		Assert.assertTrue(
+			content, content.contains("class=\"journal-content-article\""));
 	}
 
 	@Test
@@ -4949,6 +4952,29 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 		return _addWidgetTemplate(_group.getGroupId(), script);
 	}
 
+	private void _assertContentDisplayAssetPublisher(
+		ObjectEntry objectEntry, PortletPreferences portletPreferences) {
+
+		String assetEntryXml = portletPreferences.getValue(
+			"assetEntryXml", StringPool.BLANK);
+
+		Assert.assertTrue(
+			assetEntryXml, assetEntryXml.contains(objectEntry.getUuid()));
+
+		Assert.assertEquals(
+			PortletDisplayTemplate.DISPLAY_STYLE_PREFIX +
+				"CMS-MIGRATION-CONTENT-DISPLAY",
+			portletPreferences.getValue("displayStyle", StringPool.BLANK));
+		Assert.assertEquals(
+			"manual",
+			portletPreferences.getValue("selectionStyle", StringPool.BLANK));
+
+		long templateEntryId = GetterUtil.getLong(
+			portletPreferences.getValue("templateEntryId", null));
+
+		Assert.assertTrue(templateEntryId > 0);
+	}
+
 	private void _assertNotSearchable(ObjectEntry objectEntry)
 		throws Exception {
 
@@ -5008,19 +5034,21 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 		String newPrimKey = PortletPermissionUtil.getPrimaryKey(
 			layout.getPlid(),
 			PortletIdCodec.encode(
-				_CMS_CONTENT_DISPLAY_PORTLET_NAME,
+				AssetPublisherPortletKeys.ASSET_PUBLISHER,
 				PortletIdCodec.decodeInstanceId(oldPortletId)));
 
 		Assert.assertEquals(
 			guestRoleView,
 			_resourcePermissionLocalService.hasResourcePermission(
-				layout.getCompanyId(), _CMS_CONTENT_DISPLAY_PORTLET_NAME,
+				layout.getCompanyId(),
+				AssetPublisherPortletKeys.ASSET_PUBLISHER,
 				ResourceConstants.SCOPE_INDIVIDUAL, newPrimKey,
 				guestRole.getRoleId(), ActionKeys.VIEW));
 		Assert.assertEquals(
 			siteMemberRoleView,
 			_resourcePermissionLocalService.hasResourcePermission(
-				layout.getCompanyId(), _CMS_CONTENT_DISPLAY_PORTLET_NAME,
+				layout.getCompanyId(),
+				AssetPublisherPortletKeys.ASSET_PUBLISHER,
 				ResourceConstants.SCOPE_INDIVIDUAL, newPrimKey,
 				siteMemberRole.getRoleId(), ActionKeys.VIEW));
 	}
@@ -5684,10 +5712,6 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 			_depotEntry = depotEntry;
 		}
 	}
-
-	private static final String _CMS_CONTENT_DISPLAY_PORTLET_NAME =
-		"com_liferay_cms_migration_web_internal_portlet_" +
-			"CMSContentDisplayPortlet";
 
 	private static final String _PID_BLOGS_PORTLET_INSTANCE_CONFIGURATION =
 		"com.liferay.blogs.web.internal.configuration." +
