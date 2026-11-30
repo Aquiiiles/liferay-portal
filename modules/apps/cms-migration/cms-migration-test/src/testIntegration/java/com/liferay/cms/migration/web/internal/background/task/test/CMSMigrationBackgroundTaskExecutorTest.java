@@ -5590,7 +5590,7 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 		throws Exception {
 
 		return _renderAssetPublisherWidgetTemplate(
-			blogsEntry, layout, "CMS-MIGRATION-BLOGS");
+			blogsEntry, layout, "CMS-MIGRATION-CONTENT-DISPLAY");
 	}
 
 	private String _renderAssetPublisherWidgetTemplate(

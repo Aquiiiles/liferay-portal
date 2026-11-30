@@ -39,6 +39,7 @@ import com.liferay.cms.migration.web.internal.migration.structure.ObjectDefiniti
 import com.liferay.cms.migration.web.internal.migration.structure.ObjectDefinitionScopeConverter;
 import com.liferay.cms.migration.web.internal.migration.structure.StructureEditPageResetter;
 import com.liferay.cms.migration.web.internal.migration.template.DisplayPageTemplateMigrator;
+import com.liferay.cms.migration.web.internal.migration.template.InformationTemplateGenerator;
 import com.liferay.cms.migration.web.internal.migration.template.JournalTemplateMigrator;
 import com.liferay.cms.migration.web.internal.migration.template.WidgetTemplateGenerator;
 import com.liferay.cms.migration.web.internal.migration.template.WidgetTemplateMigrator;
@@ -393,6 +394,9 @@ public class CMSMigrationBackgroundTaskExecutor
 				_assetEntryLocalService, _assetPublisherHelper,
 				assetQueryReferenceRewriter, _fragmentEntryLinkLocalService,
 				_groupLocalService, infoItemReferenceMapper,
+				new InformationTemplateGenerator(
+					_ddmTemplateLocalService, infoItemReferenceMapper, _portal,
+					_templateEntryLocalService),
 				_journalArticleLocalService, _jsonFactory, _layoutLocalService,
 				_portal, _portletPreferencesLocalService,
 				_repositoryLocalService, _resourceActions,

@@ -13,6 +13,7 @@ import com.liferay.blogs.constants.BlogsPortletKeys;
 import com.liferay.blogs.model.BlogsEntry;
 import com.liferay.cms.migration.web.internal.migration.CMSMigrationContext;
 import com.liferay.cms.migration.web.internal.migration.CMSMigrationLayoutUtil;
+import com.liferay.cms.migration.web.internal.migration.template.InformationTemplateGenerator;
 import com.liferay.cms.migration.web.internal.migration.template.WidgetTemplateGenerator;
 import com.liferay.cms.migration.web.internal.migration.template.WidgetTemplateMigrator;
 import com.liferay.document.library.constants.DLPortletKeys;
@@ -91,6 +92,7 @@ public class PortletReferenceRewriter {
 		FragmentEntryLinkLocalService fragmentEntryLinkLocalService,
 		GroupLocalService groupLocalService,
 		InfoItemReferenceMapper infoItemReferenceMapper,
+		InformationTemplateGenerator informationTemplateGenerator,
 		JournalArticleLocalService journalArticleLocalService,
 		JSONFactory jsonFactory, LayoutLocalService layoutLocalService,
 		Portal portal,
@@ -108,6 +110,7 @@ public class PortletReferenceRewriter {
 		_fragmentEntryLinkLocalService = fragmentEntryLinkLocalService;
 		_groupLocalService = groupLocalService;
 		_infoItemReferenceMapper = infoItemReferenceMapper;
+		_informationTemplateGenerator = informationTemplateGenerator;
 		_journalArticleLocalService = journalArticleLocalService;
 		_jsonFactory = jsonFactory;
 		_layoutLocalService = layoutLocalService;
@@ -496,15 +499,15 @@ public class PortletReferenceRewriter {
 			"delta",
 			new String[] {portletPreferences.getValue("pageDelta", "5")});
 
-		String blogsWidgetTemplateKey =
-			_widgetTemplateGenerator.getBlogsWidgetTemplateKey(
+		String contentDisplayWidgetTemplateKey =
+			_widgetTemplateGenerator.getContentDisplayWidgetTemplateKey(
 				cmsMigrationContext);
 
 		preferences.put(
 			"displayStyle",
 			new String[] {
 				PortletDisplayTemplate.DISPLAY_STYLE_PREFIX +
-					blogsWidgetTemplateKey
+					contentDisplayWidgetTemplateKey
 			});
 
 		preferences.put(
@@ -525,6 +528,14 @@ public class PortletReferenceRewriter {
 					cmsMigrationContext.getDepotGroup(), layout.getGroupId())
 			});
 		preferences.put("selectionStyle", new String[] {"dynamic"});
+
+		long blogsTemplateEntryId =
+			_informationTemplateGenerator.getBlogsTemplateEntryId(
+				cmsMigrationContext, objectDefinition);
+
+		preferences.put(
+			"templateEntryId",
+			new String[] {String.valueOf(blogsTemplateEntryId)});
 
 		_replacePortlet(
 			layout, portletId, AssetPublisherPortletKeys.ASSET_PUBLISHER,
@@ -1165,6 +1176,7 @@ public class PortletReferenceRewriter {
 	private final FragmentEntryLinkLocalService _fragmentEntryLinkLocalService;
 	private final GroupLocalService _groupLocalService;
 	private final InfoItemReferenceMapper _infoItemReferenceMapper;
+	private final InformationTemplateGenerator _informationTemplateGenerator;
 	private final JournalArticleLocalService _journalArticleLocalService;
 	private final JSONFactory _jsonFactory;
 	private final LayoutLocalService _layoutLocalService;

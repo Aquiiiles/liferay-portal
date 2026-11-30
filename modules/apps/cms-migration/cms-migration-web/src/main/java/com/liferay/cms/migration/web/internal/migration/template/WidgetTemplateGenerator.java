@@ -31,36 +31,15 @@ public class WidgetTemplateGenerator {
 		_portal = portal;
 	}
 
-	public String getBlogsWidgetTemplateKey(
-			CMSMigrationContext cmsMigrationContext)
-		throws Exception {
-
-		return _getWidgetTemplateKey(
-			cmsMigrationContext, "BLOGS", "Blogs (CMS Migration)",
-			"dependencies/blogs_entries.ftl", "CMS-MIGRATION-BLOGS");
-	}
-
 	public String getContentDisplayWidgetTemplateKey(
 			CMSMigrationContext cmsMigrationContext)
-		throws Exception {
-
-		return _getWidgetTemplateKey(
-			cmsMigrationContext, "CONTENT_DISPLAY",
-			"Content Display (CMS Migration)",
-			"dependencies/content_display.ftl",
-			"CMS-MIGRATION-CONTENT-DISPLAY");
-	}
-
-	private String _getWidgetTemplateKey(
-			CMSMigrationContext cmsMigrationContext,
-			String externalReferenceCodeSuffix, String name,
-			String resourceName, String templateKey)
 		throws Exception {
 
 		long classNameId = _portal.getClassNameId(AssetEntry.class);
 
 		DDMTemplate ddmTemplate = _ddmTemplateLocalService.fetchTemplate(
-			cmsMigrationContext.getSourceGroupId(), classNameId, templateKey);
+			cmsMigrationContext.getSourceGroupId(), classNameId,
+			"CMS-MIGRATION-CONTENT-DISPLAY");
 
 		if (ddmTemplate != null) {
 			return ddmTemplate.getTemplateKey();
@@ -69,17 +48,20 @@ public class WidgetTemplateGenerator {
 		ddmTemplate = _ddmTemplateLocalService.addTemplate(
 			CMSMigrationConstants.
 				EXTERNAL_REFERENCE_CODE_PREFIX_WIDGET_TEMPLATE +
-					externalReferenceCodeSuffix,
+					"CONTENT_DISPLAY",
 			cmsMigrationContext.getUserId(),
 			cmsMigrationContext.getSourceGroupId(), classNameId, 0,
-			_portal.getClassNameId(PortletDisplayTemplate.class), templateKey,
+			_portal.getClassNameId(PortletDisplayTemplate.class),
+			"CMS-MIGRATION-CONTENT-DISPLAY",
 			HashMapBuilder.put(
-				LocaleUtil.getSiteDefault(), name
+				LocaleUtil.getSiteDefault(), "Content Display (CMS Migration)"
 			).build(),
 			null, DDMTemplateConstants.TEMPLATE_TYPE_DISPLAY, StringPool.BLANK,
 			TemplateConstants.LANG_TYPE_FTL,
-			StringUtil.read(WidgetTemplateGenerator.class, resourceName), true,
-			false, StringPool.BLANK, null,
+			StringUtil.read(
+				WidgetTemplateGenerator.class,
+				"dependencies/content_display.ftl"),
+			true, false, StringPool.BLANK, null,
 			cmsMigrationContext.getServiceContext());
 
 		return ddmTemplate.getTemplateKey();
