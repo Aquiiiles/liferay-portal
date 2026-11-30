@@ -58,14 +58,18 @@ import java.util.TreeSet;
 public class ObjectEntryWriter {
 
 	public ObjectEntryWriter(
-		AssetEntryLocalService assetEntryLocalService, Language language,
-		ObjectEntryLocalService objectEntryLocalService,
+		AssetCategoryFilter assetCategoryFilter,
+		AssetEntryLocalService assetEntryLocalService,
+		AssetVocabularyGroupRelWriter assetVocabularyGroupRelWriter,
+		Language language, ObjectEntryLocalService objectEntryLocalService,
 		ObjectFieldLocalService objectFieldLocalService,
 		ObjectFieldSettingLocalService objectFieldSettingLocalService,
 		Portal portal, ResourcePermissionMigrator resourcePermissionMigrator,
 		UserLocalService userLocalService) {
 
+		_assetCategoryFilter = assetCategoryFilter;
 		_assetEntryLocalService = assetEntryLocalService;
+		_assetVocabularyGroupRelWriter = assetVocabularyGroupRelWriter;
 		_language = language;
 		_objectEntryLocalService = objectEntryLocalService;
 		_objectFieldLocalService = objectFieldLocalService;
@@ -126,7 +130,8 @@ public class ObjectEntryWriter {
 	}
 
 	public boolean isUnchangedObjectEntry(
-		boolean approved, String className, long classPK, Date modifiedDate,
+		boolean approved, String className, long classPK,
+		CMSMigrationContext cmsMigrationContext, Date modifiedDate,
 		ObjectDefinition objectDefinition, ObjectEntry objectEntry,
 		long objectEntryFolderId) {
 
@@ -134,7 +139,8 @@ public class ObjectEntryWriter {
 			(objectEntry.getObjectEntryFolderId() != objectEntryFolderId) ||
 			!DateUtil.equals(objectEntry.getModifiedDate(), modifiedDate) ||
 			!_isUnchangedAssetEntry(
-				className, classPK, objectDefinition, objectEntry)) {
+				className, classPK, cmsMigrationContext, objectDefinition,
+				objectEntry)) {
 
 			return false;
 		}
@@ -224,7 +230,13 @@ public class ObjectEntryWriter {
 			className, classPK);
 
 		if (assetEntry != null) {
-			serviceContext.setAssetCategoryIds(assetEntry.getCategoryIds());
+			_assetVocabularyGroupRelWriter.write(
+				assetEntry.getCategoryIds(), cmsMigrationContext,
+				externalReferenceCode);
+
+			serviceContext.setAssetCategoryIds(
+				_assetCategoryFilter.filter(
+					assetEntry.getCategoryIds(), cmsMigrationContext));
 			serviceContext.setAssetPriority(assetEntry.getPriority());
 			serviceContext.setAssetTagNames(assetEntry.getTagNames());
 
@@ -491,8 +503,8 @@ public class ObjectEntryWriter {
 	}
 
 	private boolean _isUnchangedAssetEntry(
-		String className, long classPK, ObjectDefinition objectDefinition,
-		ObjectEntry objectEntry) {
+		String className, long classPK, CMSMigrationContext cmsMigrationContext,
+		ObjectDefinition objectDefinition, ObjectEntry objectEntry) {
 
 		AssetEntry sourceAssetEntry = _assetEntryLocalService.fetchEntry(
 			className, classPK);
@@ -508,7 +520,10 @@ public class ObjectEntryWriter {
 			(assetEntry.getPriority() != sourceAssetEntry.getPriority()) ||
 			!Arrays.equals(
 				ArrayUtil.sortedUnique(assetEntry.getCategoryIds()),
-				ArrayUtil.sortedUnique(sourceAssetEntry.getCategoryIds())) ||
+				ArrayUtil.sortedUnique(
+					_assetCategoryFilter.filter(
+						sourceAssetEntry.getCategoryIds(),
+						cmsMigrationContext))) ||
 			!Arrays.equals(
 				ArrayUtil.sortedUnique(assetEntry.getTagNames()),
 				ArrayUtil.sortedUnique(sourceAssetEntry.getTagNames()))) {
@@ -551,7 +566,9 @@ public class ObjectEntryWriter {
 		_assetEntryLocalService.updateAssetEntry(assetEntry);
 	}
 
+	private final AssetCategoryFilter _assetCategoryFilter;
 	private final AssetEntryLocalService _assetEntryLocalService;
+	private final AssetVocabularyGroupRelWriter _assetVocabularyGroupRelWriter;
 	private final Language _language;
 	private final ObjectEntryLocalService _objectEntryLocalService;
 	private final ObjectFieldLocalService _objectFieldLocalService;

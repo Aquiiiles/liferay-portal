@@ -150,8 +150,8 @@ public class JournalArticleMigrator {
 		if (cmsMigrationContext.isSkipUnchangedEntries() &&
 			_objectEntryWriter.isUnchangedObjectEntry(
 				approved, JournalArticle.class.getName(), resourcePrimKey,
-				modifiedDate, objectDefinition, objectEntry,
-				objectEntryFolderId) &&
+				cmsMigrationContext, modifiedDate, objectDefinition,
+				objectEntry, objectEntryFolderId) &&
 			_hasUnchangedRepeatableFieldStorage(
 				cmsMigrationContext, ddmStructure, objectEntry)) {
 

@@ -6,7 +6,10 @@
 package com.liferay.cms.migration.web.internal.background.task;
 
 import com.liferay.asset.display.page.service.AssetDisplayPageEntryLocalService;
+import com.liferay.asset.kernel.service.AssetCategoryLocalService;
 import com.liferay.asset.kernel.service.AssetEntryLocalService;
+import com.liferay.asset.kernel.service.AssetVocabularyGroupRelLocalService;
+import com.liferay.asset.kernel.service.AssetVocabularyLocalService;
 import com.liferay.asset.list.service.AssetListEntryAssetEntryRelLocalService;
 import com.liferay.asset.list.service.AssetListEntryLocalService;
 import com.liferay.asset.list.service.AssetListEntrySegmentsEntryRelLocalService;
@@ -22,6 +25,8 @@ import com.liferay.cms.migration.web.internal.migration.content.FileEntryMigrato
 import com.liferay.cms.migration.web.internal.migration.content.FolderMigrator;
 import com.liferay.cms.migration.web.internal.migration.content.JournalArticleMigrator;
 import com.liferay.cms.migration.web.internal.migration.content.ObjectEntryScopeMigrator;
+import com.liferay.cms.migration.web.internal.migration.entry.AssetCategoryFilter;
+import com.liferay.cms.migration.web.internal.migration.entry.AssetVocabularyGroupRelWriter;
 import com.liferay.cms.migration.web.internal.migration.entry.AttachmentAlternativeTextWriter;
 import com.liferay.cms.migration.web.internal.migration.entry.AttachmentCopier;
 import com.liferay.cms.migration.web.internal.migration.entry.DDMFormValuesConverter;
@@ -334,8 +339,19 @@ public class CMSMigrationBackgroundTaskExecutor
 			new ResourcePermissionMigrator(
 				_resourcePermissionLocalService, _roleLocalService);
 
+		AssetCategoryFilter assetCategoryFilter = new AssetCategoryFilter(
+			_assetCategoryLocalService, _assetVocabularyGroupRelLocalService,
+			_assetVocabularyLocalService);
+
+		AssetVocabularyGroupRelWriter assetVocabularyGroupRelWriter =
+			new AssetVocabularyGroupRelWriter(
+				assetCategoryFilter, _assetCategoryLocalService,
+				_assetVocabularyGroupRelLocalService,
+				_assetVocabularyLocalService);
+
 		ObjectEntryWriter objectEntryWriter = new ObjectEntryWriter(
-			_assetEntryLocalService, _language, _objectEntryLocalService,
+			assetCategoryFilter, _assetEntryLocalService,
+			assetVocabularyGroupRelWriter, _language, _objectEntryLocalService,
 			_objectFieldLocalService, _objectFieldSettingLocalService, _portal,
 			resourcePermissionMigrator, _userLocalService);
 
@@ -403,8 +419,9 @@ public class CMSMigrationBackgroundTaskExecutor
 
 		ObjectEntryScopeMigrator objectEntryScopeMigrator =
 			new ObjectEntryScopeMigrator(
-				_assetEntryLocalService, attachmentCopier, _dlAppLocalService,
-				_objectDefinitionLocalService,
+				assetCategoryFilter, _assetEntryLocalService,
+				assetVocabularyGroupRelWriter, attachmentCopier,
+				_dlAppLocalService, _objectDefinitionLocalService,
 				new ObjectDefinitionScopeConverter(
 					_objectDefinitionLocalService, objectDefinitionMigrator,
 					_objectDefinitionSettingLocalService,
@@ -471,6 +488,9 @@ public class CMSMigrationBackgroundTaskExecutor
 		CMSMigrationBackgroundTaskExecutor.class);
 
 	@Reference
+	private AssetCategoryLocalService _assetCategoryLocalService;
+
+	@Reference
 	private AssetDisplayPageEntryLocalService
 		_assetDisplayPageEntryLocalService;
 
@@ -490,6 +510,13 @@ public class CMSMigrationBackgroundTaskExecutor
 
 	@Reference
 	private AssetPublisherHelper _assetPublisherHelper;
+
+	@Reference
+	private AssetVocabularyGroupRelLocalService
+		_assetVocabularyGroupRelLocalService;
+
+	@Reference
+	private AssetVocabularyLocalService _assetVocabularyLocalService;
 
 	@Reference
 	private AttachmentManager _attachmentManager;

@@ -9,6 +9,8 @@ import com.liferay.asset.kernel.model.AssetEntry;
 import com.liferay.asset.kernel.service.AssetEntryLocalService;
 import com.liferay.cms.migration.web.internal.constants.CMSMigrationConstants;
 import com.liferay.cms.migration.web.internal.migration.CMSMigrationContext;
+import com.liferay.cms.migration.web.internal.migration.entry.AssetCategoryFilter;
+import com.liferay.cms.migration.web.internal.migration.entry.AssetVocabularyGroupRelWriter;
 import com.liferay.cms.migration.web.internal.migration.entry.AttachmentCopier;
 import com.liferay.cms.migration.web.internal.migration.entry.LocalizedValuesUtil;
 import com.liferay.cms.migration.web.internal.migration.structure.ObjectDefinitionScopeConverter;
@@ -37,6 +39,7 @@ import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.repository.model.FileEntry;
 import com.liferay.portal.kernel.service.ServiceContext;
+import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.ListUtil;
@@ -82,7 +85,9 @@ public class ObjectEntryScopeMigrator {
 	}
 
 	public ObjectEntryScopeMigrator(
+		AssetCategoryFilter assetCategoryFilter,
 		AssetEntryLocalService assetEntryLocalService,
+		AssetVocabularyGroupRelWriter assetVocabularyGroupRelWriter,
 		AttachmentCopier attachmentCopier, DLAppLocalService dlAppLocalService,
 		ObjectDefinitionLocalService objectDefinitionLocalService,
 		ObjectDefinitionScopeConverter objectDefinitionScopeConverter,
@@ -92,7 +97,9 @@ public class ObjectEntryScopeMigrator {
 		ObjectFieldLocalService objectFieldLocalService,
 		ObjectRelationshipLocalService objectRelationshipLocalService) {
 
+		_assetCategoryFilter = assetCategoryFilter;
 		_assetEntryLocalService = assetEntryLocalService;
+		_assetVocabularyGroupRelWriter = assetVocabularyGroupRelWriter;
 		_attachmentCopier = attachmentCopier;
 		_dlAppLocalService = dlAppLocalService;
 		_objectDefinitionLocalService = objectDefinitionLocalService;
@@ -430,6 +437,18 @@ public class ObjectEntryScopeMigrator {
 			_assetEntryLocalService, objectDefinition, objectEntry,
 			serviceContext);
 
+		long[] assetCategoryIds = serviceContext.getAssetCategoryIds();
+
+		if (ArrayUtil.isNotEmpty(assetCategoryIds)) {
+			_assetVocabularyGroupRelWriter.write(
+				assetCategoryIds, cmsMigrationContext,
+				objectEntry.getExternalReferenceCode());
+
+			serviceContext.setAssetCategoryIds(
+				_assetCategoryFilter.filter(
+					assetCategoryIds, cmsMigrationContext));
+		}
+
 		_objectEntryLocalService.moveObjectEntry(
 			cmsMigrationContext.getUserId(), objectEntry.getObjectEntryId(),
 			objectEntryFolderId, values, serviceContext);
@@ -531,7 +550,9 @@ public class ObjectEntryScopeMigrator {
 			).build());
 	}
 
+	private final AssetCategoryFilter _assetCategoryFilter;
 	private final AssetEntryLocalService _assetEntryLocalService;
+	private final AssetVocabularyGroupRelWriter _assetVocabularyGroupRelWriter;
 	private final AttachmentCopier _attachmentCopier;
 	private final DLAppLocalService _dlAppLocalService;
 	private final ObjectDefinitionLocalService _objectDefinitionLocalService;

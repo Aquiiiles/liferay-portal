@@ -158,8 +158,9 @@ public class FileEntryMigrator {
 		if (cmsMigrationContext.isSkipUnchangedEntries() &&
 			_objectEntryWriter.isUnchangedObjectEntry(
 				approved, DLFileEntry.class.getName(),
-				fileEntry.getFileEntryId(), fileEntry.getModifiedDate(),
-				objectDefinition, objectEntry, objectEntryFolderId)) {
+				fileEntry.getFileEntryId(), cmsMigrationContext,
+				fileEntry.getModifiedDate(), objectDefinition, objectEntry,
+				objectEntryFolderId)) {
 
 			_objectEntryWriter.registerUnchangedObjectEntry(
 				DLFileEntry.class.getName(), fileEntry.getFileEntryId(),
