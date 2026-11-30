@@ -58,6 +58,7 @@ import java.util.TreeSet;
 public class ObjectEntryWriter {
 
 	public ObjectEntryWriter(
+		AssetCategoryMigrator assetCategoryMigrator,
 		AssetEntryLocalService assetEntryLocalService, Language language,
 		ObjectEntryLocalService objectEntryLocalService,
 		ObjectFieldLocalService objectFieldLocalService,
@@ -65,6 +66,7 @@ public class ObjectEntryWriter {
 		Portal portal, ResourcePermissionMigrator resourcePermissionMigrator,
 		UserLocalService userLocalService) {
 
+		_assetCategoryMigrator = assetCategoryMigrator;
 		_assetEntryLocalService = assetEntryLocalService;
 		_language = language;
 		_objectEntryLocalService = objectEntryLocalService;
@@ -224,7 +226,10 @@ public class ObjectEntryWriter {
 			className, classPK);
 
 		if (assetEntry != null) {
-			serviceContext.setAssetCategoryIds(assetEntry.getCategoryIds());
+			serviceContext.setAssetCategoryIds(
+				_assetCategoryMigrator.migrate(
+					assetEntry.getCategoryIds(), cmsMigrationContext,
+					externalReferenceCode));
 			serviceContext.setAssetPriority(assetEntry.getPriority());
 			serviceContext.setAssetTagNames(assetEntry.getTagNames());
 
@@ -551,6 +556,7 @@ public class ObjectEntryWriter {
 		_assetEntryLocalService.updateAssetEntry(assetEntry);
 	}
 
+	private final AssetCategoryMigrator _assetCategoryMigrator;
 	private final AssetEntryLocalService _assetEntryLocalService;
 	private final Language _language;
 	private final ObjectEntryLocalService _objectEntryLocalService;
