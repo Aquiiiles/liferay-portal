@@ -29,8 +29,8 @@ import java.util.Set;
 
 /**
  * Maps Dynamic Data Mapping form fields to object fields. Every name and type
- * decision is deterministic, so the migration, the template context helper,
- * and the reference rewriters always agree without storing a mapping table.
+ * decision is deterministic, so the migration and the reference rewriters
+ * always agree without storing a mapping table.
  *
  * @author Lino Alves
  */
