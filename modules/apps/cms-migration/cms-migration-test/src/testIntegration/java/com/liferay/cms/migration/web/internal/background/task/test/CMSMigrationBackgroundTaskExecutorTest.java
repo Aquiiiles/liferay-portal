@@ -39,6 +39,7 @@ import com.liferay.dynamic.data.mapping.test.util.DDMFormTestUtil;
 import com.liferay.dynamic.data.mapping.test.util.DDMStructureTestUtil;
 import com.liferay.dynamic.data.mapping.test.util.DDMTemplateTestUtil;
 import com.liferay.dynamic.data.mapping.util.DDMUtil;
+import com.liferay.fragment.constants.FragmentConstants;
 import com.liferay.fragment.model.FragmentEntryLink;
 import com.liferay.fragment.service.FragmentEntryLinkLocalService;
 import com.liferay.journal.constants.JournalArticleConstants;
@@ -3778,11 +3779,35 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 
 		Layout draftLayout = layout.fetchDraftLayout();
 
+		String instanceId = RandomTestUtil.randomString();
+
 		String portletId = PortletIdCodec.encode(
-			JournalContentPortletKeys.JOURNAL_CONTENT,
-			RandomTestUtil.randomString());
+			JournalContentPortletKeys.JOURNAL_CONTENT, instanceId);
+
+		Map<Long, Long> fragmentEntryLinkIds = new HashMap<>();
 
 		for (Layout curLayout : new Layout[] {layout, draftLayout}) {
+			FragmentEntryLink fragmentEntryLink =
+				_fragmentEntryLinkLocalService.addFragmentEntryLink(
+					null, TestPropsValues.getUserId(), _group.getGroupId(),
+					null, null, null,
+					_segmentsExperienceLocalService.
+						fetchDefaultSegmentsExperienceId(curLayout.getPlid()),
+					curLayout.getPlid(), StringPool.BLANK, StringPool.BLANK,
+					StringPool.BLANK, StringPool.BLANK,
+					JSONUtil.put(
+						"instanceId", instanceId
+					).put(
+						"portletId", JournalContentPortletKeys.JOURNAL_CONTENT
+					).toString(),
+					instanceId, 0, null, FragmentConstants.TYPE_PORTLET,
+					ServiceContextTestUtil.getServiceContext(
+						_group.getGroupId()));
+
+			fragmentEntryLinkIds.put(
+				curLayout.getPlid(),
+				fragmentEntryLink.getFragmentEntryLinkId());
+
 			PortletPreferences portletPreferences =
 				LayoutTestUtil.getPortletPreferences(curLayout, portletId);
 
@@ -3799,13 +3824,46 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 			WorkflowConstants.STATUS_APPROVED,
 			ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
 
-		_assertSuccessful(_execute(_group.getGroupId(), true));
+		Role guestRole = _roleLocalService.getRole(
+			_group.getCompanyId(), RoleConstants.GUEST);
 
-		String newPortletId = PortletIdCodec.encode(
-			_CMS_CONTENT_DISPLAY_PORTLET_NAME,
-			PortletIdCodec.decodeInstanceId(portletId));
+		_resourcePermissionLocalService.setResourcePermissions(
+			_group.getCompanyId(), JournalContentPortletKeys.JOURNAL_CONTENT,
+			ResourceConstants.SCOPE_INDIVIDUAL,
+			PortletPermissionUtil.getPrimaryKey(layout.getPlid(), portletId),
+			HashMapBuilder.put(
+				guestRole.getRoleId(), new String[0]
+			).build());
+
+		BackgroundTaskResult backgroundTaskResult = _execute(
+			_group.getGroupId(), true);
+
+		_assertSuccessful(backgroundTaskResult);
+
+		String statusMessage = backgroundTaskResult.getStatusMessage();
+
+		Assert.assertTrue(
+			statusMessage,
+			statusMessage.contains(
+				StringBundler.concat(
+					"The Web Content Display widget on ",
+					layout.getFriendlyURL(), " (site ",
+					_group.getDescriptiveName(), ", PLID ", layout.getPlid(),
+					") restricted who can view it")));
+		Assert.assertFalse(
+			statusMessage,
+			statusMessage.contains(
+				StringBundler.concat(
+					"The Web Content Display widget on ",
+					draftLayout.getFriendlyURL(), " (site ",
+					_group.getDescriptiveName(), ", PLID ",
+					draftLayout.getPlid(), ") restricted who can view it")));
 
 		ObjectEntry objectEntry = _getObjectEntry(journalArticle);
+
+		ObjectDefinition objectDefinition =
+			_objectDefinitionLocalService.getObjectDefinition(
+				objectEntry.getObjectDefinitionId());
 
 		for (Layout curLayout : new Layout[] {layout, draftLayout}) {
 			Assert.assertNull(
@@ -3814,16 +3872,42 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 					PortletKeys.PREFS_OWNER_TYPE_LAYOUT, curLayout.getPlid(),
 					portletId));
 
-			PortletPreferences portletPreferences =
-				_portletPreferencesLocalService.getPreferences(
-					curLayout.getCompanyId(),
-					PortletKeys.PREFS_OWNER_ID_DEFAULT,
-					PortletKeys.PREFS_OWNER_TYPE_LAYOUT, curLayout.getPlid(),
-					newPortletId);
+			FragmentEntryLink fragmentEntryLink =
+				_fragmentEntryLinkLocalService.getFragmentEntryLink(
+					fragmentEntryLinkIds.get(curLayout.getPlid()));
 
 			Assert.assertEquals(
+				"com.liferay.fragment.internal.renderer." +
+					"ContentObjectFragmentRenderer",
+				fragmentEntryLink.getRendererKey());
+			Assert.assertEquals(
+				FragmentConstants.TYPE_COMPONENT, fragmentEntryLink.getType());
+
+			JSONObject itemSelectorJSONObject =
+				JSONFactoryUtil.createJSONObject(
+					fragmentEntryLink.getEditableValues()
+				).getJSONObject(
+					"com.liferay.fragment.entry.processor.freemarker." +
+						"FreeMarkerFragmentEntryProcessor"
+				).getJSONObject(
+					"itemSelector"
+				);
+
+			Assert.assertEquals(
+				objectDefinition.getClassName(),
+				itemSelectorJSONObject.getString("className"));
+			Assert.assertEquals(
 				String.valueOf(objectEntry.getObjectEntryId()),
-				portletPreferences.getValue("objectEntryId", StringPool.BLANK));
+				itemSelectorJSONObject.getString("classPK"));
+
+			JSONObject templateJSONObject =
+				itemSelectorJSONObject.getJSONObject("template");
+
+			Assert.assertEquals(
+				"com.liferay.template.internal.info.item.renderer." +
+					"TemplateInfoItemTemplatedRenderer",
+				templateJSONObject.getString("infoItemRendererKey"));
+			Assert.assertTrue(templateJSONObject.getLong("templateKey") > 0);
 		}
 
 		draftLayout = _layoutLocalService.getLayout(draftLayout.getPlid());

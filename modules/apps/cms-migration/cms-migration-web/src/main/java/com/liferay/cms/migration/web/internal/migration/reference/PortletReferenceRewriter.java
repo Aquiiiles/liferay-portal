@@ -30,11 +30,13 @@ import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.json.JSONFactory;
 import com.liferay.portal.kernel.json.JSONObject;
+import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.Layout;
 import com.liferay.portal.kernel.model.Repository;
 import com.liferay.portal.kernel.model.ResourceConstants;
 import com.liferay.portal.kernel.portlet.PortletIdCodec;
+import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.security.permission.ResourceActions;
 import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.LayoutLocalService;
@@ -72,11 +74,11 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Repoints the widgets of a layout. Web Content Display widgets become CMS
- * Content Display widgets that render the migrated entry with the migrated
- * template, Asset Publishers select the migrated entries, and Blogs widgets
- * become Asset Publishers with a widget template that reproduces the Blogs
- * abstract view.
+ * Repoints the widgets of a layout. Web Content Display widgets render the
+ * migrated entry with the migrated template, as Content Display fragments on
+ * content pages and as CMS Content Display widgets on widget pages, Asset
+ * Publishers select the migrated entries, and Blogs widgets become Asset
+ * Publishers with a widget template that reproduces the Blogs abstract view.
  *
  * @author Lino Alves
  */
@@ -359,6 +361,41 @@ public class PortletReferenceRewriter {
 			groupId, articleId, WorkflowConstants.STATUS_ANY);
 	}
 
+	private List<FragmentEntryLink> _getPortletFragmentEntryLinks(
+			Layout layout, String portletId)
+		throws Exception {
+
+		List<FragmentEntryLink> fragmentEntryLinks = new ArrayList<>();
+
+		String instanceId = GetterUtil.getString(
+			PortletIdCodec.decodeInstanceId(portletId));
+		String portletName = PortletIdCodec.decodePortletName(portletId);
+
+		for (FragmentEntryLink fragmentEntryLink :
+				_fragmentEntryLinkLocalService.getFragmentEntryLinksByPlid(
+					layout.getGroupId(), layout.getPlid())) {
+
+			if (fragmentEntryLink.getType() != FragmentConstants.TYPE_PORTLET) {
+				continue;
+			}
+
+			JSONObject editableValuesJSONObject = _jsonFactory.createJSONObject(
+				fragmentEntryLink.getEditableValues());
+
+			if (Objects.equals(
+					editableValuesJSONObject.getString("instanceId"),
+					instanceId) &&
+				Objects.equals(
+					editableValuesJSONObject.getString("portletId"),
+					portletName)) {
+
+				fragmentEntryLinks.add(fragmentEntryLink);
+			}
+		}
+
+		return fragmentEntryLinks;
+	}
+
 	private String _getValue(Map<String, String[]> settings, String key) {
 		String[] values = settings.get(key);
 
@@ -377,6 +414,52 @@ public class PortletReferenceRewriter {
 
 		return GetterUtil.getBoolean(
 			settings.getValue("enableReadingTime", "false"));
+	}
+
+	private boolean _isViewRestricted(Layout layout, String portletId) {
+		List<String> actionIds = Collections.singletonList(ActionKeys.VIEW);
+
+		Map<Long, Set<String>> portletRoleIdsToActionIds =
+			_resourcePermissionLocalService.
+				getAvailableResourcePermissionActionIds(
+					layout.getCompanyId(),
+					PortletIdCodec.decodePortletName(portletId),
+					ResourceConstants.SCOPE_INDIVIDUAL,
+					PortletPermissionUtil.getPrimaryKey(
+						layout.getPlid(), portletId),
+					actionIds);
+
+		if (portletRoleIdsToActionIds.isEmpty()) {
+			return false;
+		}
+
+		Map<Long, Set<String>> layoutRoleIdsToActionIds =
+			_resourcePermissionLocalService.
+				getAvailableResourcePermissionActionIds(
+					layout.getCompanyId(), Layout.class.getName(),
+					ResourceConstants.SCOPE_INDIVIDUAL,
+					String.valueOf(layout.getPlid()), actionIds);
+
+		for (Map.Entry<Long, Set<String>> entry :
+				layoutRoleIdsToActionIds.entrySet()) {
+
+			Set<String> layoutActionIds = entry.getValue();
+
+			if (!layoutActionIds.contains(ActionKeys.VIEW)) {
+				continue;
+			}
+
+			Set<String> portletActionIds = portletRoleIdsToActionIds.get(
+				entry.getKey());
+
+			if ((portletActionIds == null) ||
+				!portletActionIds.contains(ActionKeys.VIEW)) {
+
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	private void _replaceBlogs(
@@ -525,29 +608,11 @@ public class PortletReferenceRewriter {
 			String instanceId)
 		throws Exception {
 
-		String oldInstanceId = PortletIdCodec.decodeInstanceId(oldPortletId);
-		String oldPortletName = PortletIdCodec.decodePortletName(oldPortletId);
-
 		for (FragmentEntryLink fragmentEntryLink :
-				_fragmentEntryLinkLocalService.getFragmentEntryLinksByPlid(
-					layout.getGroupId(), layout.getPlid())) {
-
-			if (fragmentEntryLink.getType() != FragmentConstants.TYPE_PORTLET) {
-				continue;
-			}
+				_getPortletFragmentEntryLinks(layout, oldPortletId)) {
 
 			JSONObject editableValuesJSONObject = _jsonFactory.createJSONObject(
 				fragmentEntryLink.getEditableValues());
-
-			if (!Objects.equals(
-					editableValuesJSONObject.getString("portletId"),
-					oldPortletName) ||
-				!Objects.equals(
-					editableValuesJSONObject.getString("instanceId"),
-					GetterUtil.getString(oldInstanceId))) {
-
-				continue;
-			}
 
 			editableValuesJSONObject.put(
 				"instanceId", instanceId
@@ -557,6 +622,7 @@ public class PortletReferenceRewriter {
 
 			fragmentEntryLink.setEditableValues(
 				editableValuesJSONObject.toString());
+
 			fragmentEntryLink.setNamespace(instanceId);
 
 			_fragmentEntryLinkLocalService.updateFragmentEntryLink(
@@ -652,23 +718,111 @@ public class PortletReferenceRewriter {
 			);
 		}
 
-		Map<String, String[]> preferences = _copyDecorationPreferences(
-			portletPreferences);
+		if (layout.isTypeContent()) {
+			if (!_replaceWithContentDisplayFragment(
+					cmsMigrationContext, layout, objectEntry, portletId,
+					templateEntryId)) {
 
-		preferences.put(
-			"objectEntryId",
-			new String[] {String.valueOf(objectEntry.getObjectEntryId())});
-		preferences.put(
-			"templateEntryId", new String[] {String.valueOf(templateEntryId)});
+				return;
+			}
+		}
+		else {
+			Map<String, String[]> preferences = _copyDecorationPreferences(
+				portletPreferences);
 
-		_replacePortlet(
-			layout, portletId, CMSMigrationPortletKeys.CMS_CONTENT_DISPLAY,
-			preferences);
+			preferences.put(
+				"objectEntryId",
+				new String[] {String.valueOf(objectEntry.getObjectEntryId())});
+			preferences.put(
+				"templateEntryId",
+				new String[] {String.valueOf(templateEntryId)});
+
+			_replacePortlet(
+				layout, portletId, CMSMigrationPortletKeys.CMS_CONTENT_DISPLAY,
+				preferences);
+		}
 
 		cmsMigrationContext.getCMSMigrationReport(
 		).increment(
 			"widgets"
 		);
+	}
+
+	private boolean _replaceWithContentDisplayFragment(
+			CMSMigrationContext cmsMigrationContext, Layout layout,
+			ObjectEntry objectEntry, String portletId, long templateEntryId)
+		throws Exception {
+
+		List<FragmentEntryLink> fragmentEntryLinks =
+			_getPortletFragmentEntryLinks(layout, portletId);
+
+		if (fragmentEntryLinks.isEmpty()) {
+			return false;
+		}
+
+		ObjectDefinition objectDefinition =
+			_infoItemReferenceMapper.getObjectDefinition(objectEntry);
+
+		JSONObject itemSelectorJSONObject = JSONUtil.put(
+			"className", objectDefinition.getClassName()
+		).put(
+			"classNameId",
+			String.valueOf(
+				_portal.getClassNameId(objectDefinition.getClassName()))
+		).put(
+			"classPK", String.valueOf(objectEntry.getObjectEntryId())
+		);
+
+		if (templateEntryId > 0) {
+			itemSelectorJSONObject.put(
+				"template",
+				JSONUtil.put(
+					"infoItemRendererKey",
+					InfoItemReferenceMapper.TEMPLATE_INFO_ITEM_RENDERER_KEY
+				).put(
+					"templateKey", String.valueOf(templateEntryId)
+				));
+		}
+
+		String editableValues = JSONUtil.put(
+			"com.liferay.fragment.entry.processor.freemarker." +
+				"FreeMarkerFragmentEntryProcessor",
+			JSONUtil.put("itemSelector", itemSelectorJSONObject)
+		).toString();
+
+		for (FragmentEntryLink fragmentEntryLink : fragmentEntryLinks) {
+			fragmentEntryLink.setEditableValues(editableValues);
+			fragmentEntryLink.setRendererKey(
+				"com.liferay.fragment.internal.renderer." +
+					"ContentObjectFragmentRenderer");
+			fragmentEntryLink.setType(FragmentConstants.TYPE_COMPONENT);
+
+			_fragmentEntryLinkLocalService.updateFragmentEntryLink(
+				fragmentEntryLink);
+		}
+
+		if (_isViewRestricted(layout, portletId)) {
+			cmsMigrationContext.getCMSMigrationReport(
+			).addWarning(
+				StringBundler.concat(
+					"The Web Content Display widget on ",
+					CMSMigrationLayoutUtil.getDescription(layout),
+					" restricted who can view it, and the Content Display ",
+					"fragment that replaces it does not keep widget ",
+					"permissions")
+			);
+		}
+
+		_resourceLocalService.deleteResource(
+			layout.getCompanyId(), PortletIdCodec.decodePortletName(portletId),
+			ResourceConstants.SCOPE_INDIVIDUAL,
+			PortletPermissionUtil.getPrimaryKey(layout.getPlid(), portletId));
+
+		_portletPreferencesLocalService.deletePortletPreferences(
+			PortletKeys.PREFS_OWNER_ID_DEFAULT,
+			PortletKeys.PREFS_OWNER_TYPE_LAYOUT, layout.getPlid(), portletId);
+
+		return true;
 	}
 
 	private String _rewriteAssetEntryXml(
