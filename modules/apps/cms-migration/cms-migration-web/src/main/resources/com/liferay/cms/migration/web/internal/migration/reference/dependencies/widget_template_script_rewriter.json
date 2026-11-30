@@ -51,6 +51,22 @@
 				"com.liferay.blogs.model.BlogsEntry"
 			]
 		},
+		"com.liferay.dynamic.data.mapping.model.DDMStructure": {
+			"replacements": [
+				{
+					"from": "[$ENTRY$].getName()",
+					"to": "[$ENTRY$].getLabel(locale)"
+				},
+				{
+					"from": "[$ENTRY$].getName(locale)",
+					"to": "[$ENTRY$].getLabel(locale)"
+				},
+				{
+					"from": "[$ENTRY$].getNameCurrentValue()",
+					"to": "[$ENTRY$].getLabel(locale)"
+				}
+			]
+		},
 		"com.liferay.journal.model.JournalArticle": {
 			"changedMethodNames": [
 				"getExternalReferenceCode",
@@ -58,22 +74,17 @@
 				"getModelClassName",
 				"getUuid"
 			],
+			"relatedModels": {
+				"getDDMStructure()": "com.liferay.dynamic.data.mapping.model.DDMStructure"
+			},
 			"replacements": [
 				{
 					"from": ".getArticle()",
 					"to": ".getAssetObject()"
 				},
 				{
-					"from": "[$ENTRY$].getDDMStructure().getName()",
-					"to": "[$ENTRY$].getObjectDefinition().getLabel(locale)"
-				},
-				{
-					"from": "[$ENTRY$].getDDMStructure().getName(locale)",
-					"to": "[$ENTRY$].getObjectDefinition().getLabel(locale)"
-				},
-				{
-					"from": "[$ENTRY$].getDDMStructure().getNameCurrentValue()",
-					"to": "[$ENTRY$].getObjectDefinition().getLabel(locale)"
+					"from": "[$ENTRY$].getDDMStructure()",
+					"to": "[$ENTRY$].getObjectDefinition()"
 				},
 				{
 					"from": "[$ENTRY$].getDescription()",

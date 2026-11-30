@@ -5,6 +5,7 @@
 
 package com.liferay.cms.migration.web.internal.migration.reference;
 
+import com.liferay.object.model.ObjectDefinition;
 import com.liferay.object.model.ObjectEntry;
 import com.liferay.petra.string.CharPool;
 import com.liferay.petra.string.StringBundler;
@@ -39,6 +40,10 @@ public class WidgetTemplateScriptRewriter {
 
 		_modelsJSONObject = jsonObject.getJSONObject("models");
 		_servicesJSONObject = jsonObject.getJSONObject("services");
+
+		for (Method method : ObjectDefinition.class.getMethods()) {
+			_objectDefinitionMethodNames.add(method.getName());
+		}
 
 		for (Method method : ObjectEntry.class.getMethods()) {
 			_objectEntryMethodNames.add(method.getName());
@@ -81,35 +86,18 @@ public class WidgetTemplateScriptRewriter {
 
 		Set<String> expressions = _getExpressions(script);
 
-		for (String expression : expressions) {
-			for (int i = 0; i < replacementsJSONArray.length(); i++) {
-				JSONObject replacementJSONObject =
-					replacementsJSONArray.getJSONObject(i);
+		JSONObject relatedModelsJSONObject = jsonObject.getJSONObject(
+			"relatedModels");
 
-				String from = replacementJSONObject.getString("from");
-
-				if (!from.contains(_PLACEHOLDER_ENTRY)) {
-					continue;
-				}
-
-				from = StringUtil.replace(from, _PLACEHOLDER_ENTRY, expression);
-
-				String to = Matcher.quoteReplacement(
-					StringUtil.replace(
-						replacementJSONObject.getString("to"),
-						_PLACEHOLDER_ENTRY, expression));
-
-				script = script.replaceAll(_BOUNDARY + Pattern.quote(from), to);
-
-				String propertyName = _getPropertyName(expression, from);
-
-				if (propertyName != null) {
-					script = script.replaceAll(
-						_BOUNDARY + Pattern.quote(propertyName) + "(?![\\w(])",
-						to);
-				}
+		if (relatedModelsJSONObject != null) {
+			for (String methodCall : relatedModelsJSONObject.keySet()) {
+				script = _replaceRelatedModelCalls(
+					relatedModelsJSONObject.getString(methodCall), expressions,
+					methodCall, result, script);
 			}
 		}
+
+		script = _replaceModelCalls(expressions, replacementsJSONArray, script);
 
 		Set<String> changedMethodNames = JSONUtil.toStringSet(
 			jsonObject.getJSONArray("changedMethodNames"));
@@ -440,6 +428,91 @@ public class WidgetTemplateScriptRewriter {
 		return script;
 	}
 
+	private String _replaceModelCalls(
+		Set<String> expressions, JSONArray replacementsJSONArray,
+		String script) {
+
+		for (String expression : expressions) {
+			for (int i = 0; i < replacementsJSONArray.length(); i++) {
+				JSONObject replacementJSONObject =
+					replacementsJSONArray.getJSONObject(i);
+
+				String from = replacementJSONObject.getString("from");
+
+				if (!from.contains(_PLACEHOLDER_ENTRY)) {
+					continue;
+				}
+
+				from = StringUtil.replace(from, _PLACEHOLDER_ENTRY, expression);
+
+				String to = Matcher.quoteReplacement(
+					StringUtil.replace(
+						replacementJSONObject.getString("to"),
+						_PLACEHOLDER_ENTRY, expression));
+
+				script = script.replaceAll(_BOUNDARY + Pattern.quote(from), to);
+
+				String propertyName = _getPropertyName(expression, from);
+
+				if (propertyName != null) {
+					script = script.replaceAll(
+						_BOUNDARY + Pattern.quote(propertyName) + "(?![\\w(])",
+						to);
+				}
+			}
+		}
+
+		return script;
+	}
+
+	private String _replaceRelatedModelCalls(
+		String className, Set<String> expressions, String methodCall,
+		Result result, String script) {
+
+		Set<String> relatedExpressions = new LinkedHashSet<>();
+
+		for (String expression : expressions) {
+			String relatedExpression =
+				expression + StringPool.PERIOD + methodCall;
+
+			relatedExpressions.add(relatedExpression);
+
+			Pattern pattern = Pattern.compile(
+				StringBundler.concat(
+					"(\\w+)\\s*=\\s*", Pattern.quote(relatedExpression),
+					"(?![\\w.(])"));
+
+			Matcher matcher = pattern.matcher(script);
+
+			while (matcher.find()) {
+				relatedExpressions.add(matcher.group(1));
+			}
+		}
+
+		JSONObject jsonObject = _modelsJSONObject.getJSONObject(className);
+
+		script = _replaceModelCalls(
+			relatedExpressions, jsonObject.getJSONArray("replacements"),
+			script);
+
+		for (String relatedExpression : relatedExpressions) {
+			Pattern pattern = Pattern.compile(
+				_BOUNDARY + Pattern.quote(relatedExpression) + "\\.(\\w+)\\(");
+
+			Matcher matcher = pattern.matcher(script);
+
+			while (matcher.find()) {
+				String methodName = matcher.group(1);
+
+				if (!_objectDefinitionMethodNames.contains(methodName)) {
+					result._unsupportedMethodNames.add(methodName);
+				}
+			}
+		}
+
+		return script;
+	}
+
 	private String _replaceServiceCalls(Result result, String script) {
 		Map<String, Set<String>> serviceVariableNames = new LinkedHashMap<>();
 
@@ -551,6 +624,8 @@ public class WidgetTemplateScriptRewriter {
 			"\\.getAssetObject\\(\\)");
 
 	private final JSONObject _modelsJSONObject;
+	private final Set<String> _objectDefinitionMethodNames =
+		new LinkedHashSet<>();
 	private final Set<String> _objectEntryMethodNames = new LinkedHashSet<>();
 	private final JSONObject _servicesJSONObject;
 
