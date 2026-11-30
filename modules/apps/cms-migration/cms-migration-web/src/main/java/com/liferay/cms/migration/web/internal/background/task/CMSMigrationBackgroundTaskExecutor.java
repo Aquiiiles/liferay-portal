@@ -262,12 +262,17 @@ public class CMSMigrationBackgroundTaskExecutor
 				cmsMigrationBackgroundTaskStatusMessageSender)
 		throws Exception {
 
+		InformationTemplateGenerator informationTemplateGenerator =
+			new InformationTemplateGenerator(
+				_ddmTemplateLocalService, _objectFieldLocalService, _portal,
+				_templateEntryLocalService);
+
 		InfoItemReferenceMapper infoItemReferenceMapper =
 			new InfoItemReferenceMapper(
 				_blogsEntryLocalService, _dlFileEntryLocalService,
-				_groupLocalService, _journalArticleLocalService,
-				_objectDefinitionLocalService, _objectFieldLocalService,
-				_portal);
+				_groupLocalService, informationTemplateGenerator,
+				_journalArticleLocalService, _objectDefinitionLocalService,
+				_objectFieldLocalService, _portal);
 
 		AssetQueryReferenceRewriter assetQueryReferenceRewriter =
 			new AssetQueryReferenceRewriter(
@@ -394,14 +399,11 @@ public class CMSMigrationBackgroundTaskExecutor
 				_assetEntryLocalService, _assetPublisherHelper,
 				assetQueryReferenceRewriter, _fragmentEntryLinkLocalService,
 				_groupLocalService, infoItemReferenceMapper,
-				new InformationTemplateGenerator(
-					_ddmTemplateLocalService, infoItemReferenceMapper, _portal,
-					_templateEntryLocalService),
-				_journalArticleLocalService, _jsonFactory, _layoutLocalService,
-				_portal, _portletPreferencesLocalService,
-				_repositoryLocalService, _resourceActions,
-				_resourceLocalService, _resourcePermissionLocalService,
-				_saxReader,
+				informationTemplateGenerator, _journalArticleLocalService,
+				_jsonFactory, _layoutLocalService, _portal,
+				_portletPreferencesLocalService, _repositoryLocalService,
+				_resourceActions, _resourceLocalService,
+				_resourcePermissionLocalService, _saxReader,
 				new WidgetTemplateGenerator(_ddmTemplateLocalService, _portal),
 				widgetTemplateMigrator);
 

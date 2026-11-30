@@ -8,9 +8,9 @@ package com.liferay.cms.migration.web.internal.migration.reference;
 import com.liferay.blogs.model.BlogsEntry;
 import com.liferay.blogs.service.BlogsEntryLocalService;
 import com.liferay.cms.migration.web.internal.constants.CMSMigrationConstants;
-import com.liferay.cms.migration.web.internal.info.item.renderer.CMSMigrationInfoItemRenderer;
 import com.liferay.cms.migration.web.internal.migration.CMSMigrationContext;
 import com.liferay.cms.migration.web.internal.migration.structure.CMSMigrationDDMFormFieldUtil;
+import com.liferay.cms.migration.web.internal.migration.template.InformationTemplateGenerator;
 import com.liferay.document.library.kernel.model.DLFileEntry;
 import com.liferay.document.library.kernel.service.DLFileEntryLocalService;
 import com.liferay.dynamic.data.mapping.model.DDMFormField;
@@ -24,7 +24,9 @@ import com.liferay.object.model.ObjectEntry;
 import com.liferay.object.model.ObjectField;
 import com.liferay.object.service.ObjectDefinitionLocalService;
 import com.liferay.object.service.ObjectFieldLocalService;
+import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
+import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.model.Group;
@@ -55,6 +57,7 @@ public class InfoItemReferenceMapper {
 		BlogsEntryLocalService blogsEntryLocalService,
 		DLFileEntryLocalService dlFileEntryLocalService,
 		GroupLocalService groupLocalService,
+		InformationTemplateGenerator informationTemplateGenerator,
 		JournalArticleLocalService journalArticleLocalService,
 		ObjectDefinitionLocalService objectDefinitionLocalService,
 		ObjectFieldLocalService objectFieldLocalService, Portal portal) {
@@ -62,6 +65,7 @@ public class InfoItemReferenceMapper {
 		_blogsEntryLocalService = blogsEntryLocalService;
 		_dlFileEntryLocalService = dlFileEntryLocalService;
 		_groupLocalService = groupLocalService;
+		_informationTemplateGenerator = informationTemplateGenerator;
 		_journalArticleLocalService = journalArticleLocalService;
 		_objectDefinitionLocalService = objectDefinitionLocalService;
 		_objectFieldLocalService = objectFieldLocalService;
@@ -286,7 +290,7 @@ public class InfoItemReferenceMapper {
 	public String[] getRendererKeys(
 		CMSMigrationContext cmsMigrationContext, DDMStructure ddmStructure,
 		String defaultDDMTemplateKey, String infoItemRendererKey,
-		String templateKey) {
+		ObjectDefinition objectDefinition, String templateKey) {
 
 		if (Validator.isNull(infoItemRendererKey)) {
 			return new String[0];
@@ -321,9 +325,26 @@ public class InfoItemReferenceMapper {
 			return new String[0];
 		}
 
-		return new String[] {
-			CMSMigrationInfoItemRenderer.getKey(style), StringPool.BLANK
-		};
+		try {
+			long templateEntryId =
+				_informationTemplateGenerator.getTemplateEntryId(
+					cmsMigrationContext, objectDefinition, style);
+
+			return new String[] {
+				TEMPLATE_INFO_ITEM_RENDERER_KEY, String.valueOf(templateEntryId)
+			};
+		}
+		catch (PortalException portalException) {
+			cmsMigrationContext.getCMSMigrationReport(
+			).addError(
+				StringBundler.concat(
+					"Unable to add the information template that replaces the ",
+					"renderer ", rendererName, ": ",
+					portalException.getMessage())
+			);
+
+			return new String[0];
+		}
 	}
 
 	public String getSourceClassName(long classNameId) {
@@ -528,28 +549,23 @@ public class InfoItemReferenceMapper {
 		).build();
 	private static final Map<String, String> _rendererStyles =
 		HashMapBuilder.put(
-			"BlogsEntryAbstractInfoItemRenderer",
-			CMSMigrationInfoItemRenderer.STYLE_ABSTRACT
+			"BlogsEntryAbstractInfoItemRenderer", "abstract"
 		).put(
-			"BlogsEntryFullContentInfoItemRenderer",
-			CMSMigrationInfoItemRenderer.STYLE_BLOGS_FULL_CONTENT
+			"BlogsEntryFullContentInfoItemRenderer", "blogs_full_content"
 		).put(
-			"FileEntryAbstractInfoItemRenderer",
-			CMSMigrationInfoItemRenderer.STYLE_FILE_ABSTRACT
+			"FileEntryAbstractInfoItemRenderer", "file_abstract"
 		).put(
-			"FileEntryTitleInfoItemRenderer",
-			CMSMigrationInfoItemRenderer.STYLE_FILE_TITLE
+			"FileEntryTitleInfoItemRenderer", "file_title"
 		).put(
-			"JournalArticleAbstractInfoItemRenderer",
-			CMSMigrationInfoItemRenderer.STYLE_ABSTRACT
+			"JournalArticleAbstractInfoItemRenderer", "abstract"
 		).put(
-			"JournalArticleTitleInfoItemRenderer",
-			CMSMigrationInfoItemRenderer.STYLE_TITLE
+			"JournalArticleTitleInfoItemRenderer", "title"
 		).build();
 
 	private final BlogsEntryLocalService _blogsEntryLocalService;
 	private final DLFileEntryLocalService _dlFileEntryLocalService;
 	private final GroupLocalService _groupLocalService;
+	private final InformationTemplateGenerator _informationTemplateGenerator;
 	private final JournalArticleLocalService _journalArticleLocalService;
 	private final ObjectDefinitionLocalService _objectDefinitionLocalService;
 	private final ObjectFieldLocalService _objectFieldLocalService;

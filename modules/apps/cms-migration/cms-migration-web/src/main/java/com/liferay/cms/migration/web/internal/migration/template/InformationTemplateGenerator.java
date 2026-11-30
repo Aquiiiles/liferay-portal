@@ -5,17 +5,19 @@
 
 package com.liferay.cms.migration.web.internal.migration.template;
 
-import com.liferay.blogs.model.BlogsEntry;
 import com.liferay.cms.migration.web.internal.constants.CMSMigrationConstants;
 import com.liferay.cms.migration.web.internal.migration.CMSMigrationContext;
-import com.liferay.cms.migration.web.internal.migration.reference.InfoItemReferenceMapper;
 import com.liferay.dynamic.data.mapping.constants.DDMTemplateConstants;
 import com.liferay.dynamic.data.mapping.model.DDMTemplate;
 import com.liferay.dynamic.data.mapping.service.DDMTemplateLocalService;
 import com.liferay.object.model.ObjectDefinition;
+import com.liferay.object.model.ObjectField;
+import com.liferay.object.service.ObjectFieldLocalService;
+import com.liferay.petra.string.CharPool;
+import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
+import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.template.TemplateConstants;
-import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.Portal;
@@ -30,11 +32,11 @@ public class InformationTemplateGenerator {
 
 	public InformationTemplateGenerator(
 		DDMTemplateLocalService ddmTemplateLocalService,
-		InfoItemReferenceMapper infoItemReferenceMapper, Portal portal,
+		ObjectFieldLocalService objectFieldLocalService, Portal portal,
 		TemplateEntryLocalService templateEntryLocalService) {
 
 		_ddmTemplateLocalService = ddmTemplateLocalService;
-		_infoItemReferenceMapper = infoItemReferenceMapper;
+		_objectFieldLocalService = objectFieldLocalService;
 		_portal = portal;
 		_templateEntryLocalService = templateEntryLocalService;
 	}
@@ -42,11 +44,21 @@ public class InformationTemplateGenerator {
 	public long getBlogsTemplateEntryId(
 			CMSMigrationContext cmsMigrationContext,
 			ObjectDefinition objectDefinition)
-		throws Exception {
+		throws PortalException {
 
-		String externalReferenceCode =
-			CMSMigrationConstants.EXTERNAL_REFERENCE_CODE_PREFIX +
-				"INFORMATION_TEMPLATE_BLOGS";
+		return getTemplateEntryId(
+			cmsMigrationContext, objectDefinition, "blogs_entry");
+	}
+
+	public long getTemplateEntryId(
+			CMSMigrationContext cmsMigrationContext,
+			ObjectDefinition objectDefinition, String style)
+		throws PortalException {
+
+		String externalReferenceCode = StringBundler.concat(
+			CMSMigrationConstants.EXTERNAL_REFERENCE_CODE_PREFIX,
+			"INFORMATION_TEMPLATE_", StringUtil.toUpperCase(style),
+			StringPool.UNDERLINE, objectDefinition.getObjectDefinitionId());
 
 		TemplateEntry templateEntry =
 			_templateEntryLocalService.
@@ -64,22 +76,33 @@ public class InformationTemplateGenerator {
 			externalReferenceCode, cmsMigrationContext.getUserId(),
 			cmsMigrationContext.getSourceGroupId(), classNameId, 0, classNameId,
 			HashMapBuilder.put(
-				LocaleUtil.getSiteDefault(), "Blogs (CMS Migration)"
+				LocaleUtil.getSiteDefault(),
+				StringBundler.concat(
+					objectDefinition.getShortName(), StringPool.SPACE,
+					StringUtil.replace(
+						style, CharPool.UNDERLINE, CharPool.SPACE),
+					" (CMS Migration)")
 			).build(),
 			null, DDMTemplateConstants.TEMPLATE_TYPE_DISPLAY, StringPool.BLANK,
 			TemplateConstants.LANG_TYPE_FTL,
 			StringUtil.replace(
 				StringUtil.read(
 					InformationTemplateGenerator.class,
-					"dependencies/blogs_entry.ftl"),
+					"dependencies/" + style + ".ftl"),
 				new String[] {
-					"[$COVER_IMAGE_FIELD_ID$]", "[$SMALL_IMAGE_FIELD_ID$]"
+					"[$COVER_IMAGE_FIELD_ID$]", "[$FILE_FIELD_ID$]",
+					"[$SMALL_IMAGE_FIELD_ID$]"
 				},
 				new String[] {
 					_getFieldId(
-						cmsMigrationContext, "coverImage", objectDefinition),
+						objectDefinition,
+						CMSMigrationConstants.OBJECT_FIELD_NAME_COVER_IMAGE),
 					_getFieldId(
-						cmsMigrationContext, "smallImage", objectDefinition)
+						objectDefinition,
+						CMSMigrationConstants.OBJECT_FIELD_NAME_FILE),
+					_getFieldId(
+						objectDefinition,
+						CMSMigrationConstants.OBJECT_FIELD_NAME_SMALL_IMAGE)
 				}),
 			cmsMigrationContext.getServiceContext());
 
@@ -93,17 +116,21 @@ public class InformationTemplateGenerator {
 	}
 
 	private String _getFieldId(
-		CMSMigrationContext cmsMigrationContext, String fieldId,
-		ObjectDefinition objectDefinition) {
+		ObjectDefinition objectDefinition, String objectFieldName) {
 
-		return GetterUtil.getString(
-			_infoItemReferenceMapper.getFieldId(
-				cmsMigrationContext, BlogsEntry.class.getName(), null,
-				objectDefinition, fieldId, false));
+		ObjectField objectField = _objectFieldLocalService.fetchObjectField(
+			objectDefinition.getObjectDefinitionId(), objectFieldName);
+
+		if (objectField == null) {
+			return StringPool.BLANK;
+		}
+
+		return StringBundler.concat(
+			"ObjectField_", objectField.getObjectFieldId(), "#fileURL");
 	}
 
 	private final DDMTemplateLocalService _ddmTemplateLocalService;
-	private final InfoItemReferenceMapper _infoItemReferenceMapper;
+	private final ObjectFieldLocalService _objectFieldLocalService;
 	private final Portal _portal;
 	private final TemplateEntryLocalService _templateEntryLocalService;
 

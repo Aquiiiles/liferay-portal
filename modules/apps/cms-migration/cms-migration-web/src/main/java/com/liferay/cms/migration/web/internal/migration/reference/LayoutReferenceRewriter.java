@@ -193,6 +193,7 @@ public class LayoutReferenceRewriter {
 		String[] rendererKeys = _infoItemReferenceMapper.getRendererKeys(
 			cmsMigrationContext, referenceScope.getDDMStructure(), null,
 			configJSONObject.getString("listItemStyle"),
+			referenceScope.getObjectDefinition(),
 			configJSONObject.getString("templateKey"));
 
 		if (rendererKeys.length > 0) {

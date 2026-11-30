@@ -407,8 +407,8 @@ public class JSONReferenceRewriter {
 
 		if (templateJSONObject != null) {
 			_rewriteTemplate(
-				cmsMigrationContext, classPK, ddmStructure, sourceClassName,
-				templateJSONObject);
+				cmsMigrationContext, classPK, ddmStructure, objectDefinition,
+				sourceClassName, templateJSONObject);
 		}
 
 		return true;
@@ -416,8 +416,8 @@ public class JSONReferenceRewriter {
 
 	private void _rewriteTemplate(
 		CMSMigrationContext cmsMigrationContext, long classPK,
-		DDMStructure ddmStructure, String sourceClassName,
-		JSONObject templateJSONObject) {
+		DDMStructure ddmStructure, ObjectDefinition objectDefinition,
+		String sourceClassName, JSONObject templateJSONObject) {
 
 		String defaultDDMTemplateKey = null;
 
@@ -433,7 +433,7 @@ public class JSONReferenceRewriter {
 		String[] rendererKeys = _infoItemReferenceMapper.getRendererKeys(
 			cmsMigrationContext, ddmStructure, defaultDDMTemplateKey,
 			templateJSONObject.getString("infoItemRendererKey"),
-			templateJSONObject.getString("templateKey"));
+			objectDefinition, templateJSONObject.getString("templateKey"));
 
 		if (rendererKeys.length == 0) {
 			if (Validator.isNotNull(
