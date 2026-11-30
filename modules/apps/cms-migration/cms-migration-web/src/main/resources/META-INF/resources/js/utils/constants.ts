@@ -3,7 +3,13 @@
  * SPDX-License-Identifier: LGPL-2.1-or-later OR LicenseRef-Liferay-DXP-EULA-2.0.0-2023-06
  */
 
-export const CONTENT_TYPES = [
+import {IMigratableContentType} from '../types/MigratableContentType';
+
+export const CREATE_NEW_SPACE = '0';
+
+export const FORM_SESSION_KEY = 'cms-migration-form';
+
+export const MIGRATABLE_CONTENT_TYPES: IMigratableContentType[] = [
 	{
 		label: Liferay.Language.get('web-content'),
 		name: 'migrateJournalArticles',
@@ -37,5 +43,3 @@ export const CONTENT_TYPES = [
 		name: 'skipUnchangedEntries',
 	},
 ];
-
-export const CREATE_NEW_SPACE = '0';
