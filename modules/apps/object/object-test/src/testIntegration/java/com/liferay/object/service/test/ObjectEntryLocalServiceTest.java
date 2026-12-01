@@ -1464,21 +1464,47 @@ public class ObjectEntryLocalServiceTest {
 		Group group = GroupTestUtil.addGroup();
 
 		AssetCategory assetCategory1 = _addAssetCategory(group);
-
 		AssetCategory assetCategory2 = _addAssetCategory(group);
+		AssetCategory assetCategory3 = _addAssetCategory(group);
+		AssetCategory assetCategory4 = _addAssetCategory(group);
+
+		DepotEntry depotEntry1 = _depotEntryLocalService.addDepotEntry(
+			RandomTestUtil.randomLocaleStringMap(),
+			RandomTestUtil.randomLocaleStringMap(), DepotConstants.TYPE_SPACE,
+			ServiceContextTestUtil.getServiceContext());
+		DepotEntry depotEntry2 = _depotEntryLocalService.addDepotEntry(
+			RandomTestUtil.randomLocaleStringMap(),
+			RandomTestUtil.randomLocaleStringMap(), DepotConstants.TYPE_SPACE,
+			ServiceContextTestUtil.getServiceContext());
+		DepotEntry depotEntry3 = _depotEntryLocalService.addDepotEntry(
+			RandomTestUtil.randomLocaleStringMap(),
+			RandomTestUtil.randomLocaleStringMap(),
+			DepotConstants.TYPE_ASSET_LIBRARY,
+			ServiceContextTestUtil.getServiceContext());
 
 		_assetVocabularyGroupRelLocalService.addAssetVocabularyGroupRel(
-			TestPropsValues.getGroupId(), assetCategory2.getVocabularyId(),
+			depotEntry1.getGroupId(), assetCategory2.getVocabularyId(),
+			DepotConstants.TYPE_SPACE);
+		_assetVocabularyGroupRelLocalService.addAssetVocabularyGroupRel(
+			depotEntry2.getGroupId(), assetCategory3.getVocabularyId(),
+			DepotConstants.TYPE_SPACE);
+		_assetVocabularyGroupRelLocalService.addAssetVocabularyGroupRel(
+			GroupConstants.ANY_PARENT_GROUP_ID,
+			assetCategory3.getVocabularyId(), DepotConstants.TYPE_PROJECT);
+		_assetVocabularyGroupRelLocalService.addAssetVocabularyGroupRel(
+			depotEntry3.getGroupId(), assetCategory4.getVocabularyId(),
 			DepotConstants.TYPE_ASSET_LIBRARY);
+
+		long[] assetCategoryIds = {
+			assetCategory1.getCategoryId(), assetCategory2.getCategoryId(),
+			assetCategory3.getCategoryId(), assetCategory4.getCategoryId()
+		};
 
 		ServiceContext serviceContext =
 			ServiceContextTestUtil.getServiceContext(
 				group.getGroupId(), TestPropsValues.getUserId());
 
-		serviceContext.setAssetCategoryIds(
-			new long[] {
-				assetCategory1.getCategoryId(), assetCategory2.getCategoryId()
-			});
+		serviceContext.setAssetCategoryIds(assetCategoryIds);
 
 		ObjectEntry objectEntry = _addObjectEntry(
 			group.getGroupId(),
@@ -1496,8 +1522,37 @@ public class ObjectEntryLocalServiceTest {
 		AssetEntry assetEntry = _assetEntryLocalService.getEntry(
 			objectEntry.getModelClassName(), objectEntry.getObjectEntryId());
 
+		Assert.assertArrayEquals(assetCategoryIds, assetEntry.getCategoryIds());
+
+		ObjectDefinition objectDefinition =
+			ObjectDefinitionTestUtil.publishObjectDefinition(
+				Collections.singletonList(
+					new TextObjectFieldBuilder(
+					).labelMap(
+						RandomTestUtil.randomLocaleStringMap()
+					).name(
+						"a" + RandomTestUtil.randomString()
+					).build()),
+				ObjectDefinitionConstants.SCOPE_DEPOT);
+
+		_objectDefinitionSettingLocalService.addObjectDefinitionSetting(
+			objectDefinition.getUserId(),
+			objectDefinition.getObjectDefinitionId(),
+			ObjectDefinitionSettingConstants.NAME_ACCEPT_ALL_GROUPS,
+			StringPool.TRUE);
+
+		objectEntry = _addObjectEntry(
+			depotEntry1.getGroupId(), objectDefinition, Collections.emptyMap(),
+			serviceContext);
+
+		assetEntry = _assetEntryLocalService.getEntry(
+			objectEntry.getModelClassName(), objectEntry.getObjectEntryId());
+
 		Assert.assertArrayEquals(
-			new long[] {assetCategory1.getCategoryId()},
+			new long[] {
+				assetCategory1.getCategoryId(), assetCategory2.getCategoryId(),
+				assetCategory4.getCategoryId()
+			},
 			assetEntry.getCategoryIds());
 	}
 
