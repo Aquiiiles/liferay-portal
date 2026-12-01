@@ -21,6 +21,8 @@ import com.liferay.asset.kernel.service.AssetTagGroupRelLocalService;
 import com.liferay.asset.kernel.service.AssetVocabularyGroupRelLocalService;
 import com.liferay.asset.link.constants.AssetLinkConstants;
 import com.liferay.asset.link.service.AssetLinkLocalService;
+import com.liferay.depot.model.DepotEntry;
+import com.liferay.depot.service.DepotEntryLocalService;
 import com.liferay.depot.util.DepotRoleUtil;
 import com.liferay.document.library.kernel.model.DLFileEntry;
 import com.liferay.document.library.kernel.model.DLFolder;
@@ -4272,6 +4274,17 @@ public class ObjectEntryLocalServiceImpl
 	private long[] _filterAssetCategoryIds(
 		long[] assetCategoryIds, ObjectEntry objectEntry) {
 
+		if (ArrayUtil.isEmpty(assetCategoryIds)) {
+			return assetCategoryIds;
+		}
+
+		DepotEntry depotEntry = _depotEntryLocalService.fetchGroupDepotEntry(
+			objectEntry.getGroupId());
+
+		if (depotEntry == null) {
+			return assetCategoryIds;
+		}
+
 		return ArrayUtil.filter(
 			assetCategoryIds,
 			assetCategoryId -> {
@@ -4285,8 +4298,9 @@ public class ObjectEntryLocalServiceImpl
 
 				List<AssetVocabularyGroupRel> assetVocabularyGroupRels =
 					_assetVocabularyGroupRelLocalService.
-						getAssetVocabularyGroupRelsByVocabularyId(
-							assetCategory.getVocabularyId());
+						getAssetVocabularyGroupRelsByVocabularyIdAndDepotEntryType(
+							assetCategory.getVocabularyId(),
+							depotEntry.getType());
 
 				if (ListUtil.isEmpty(assetVocabularyGroupRels)) {
 					return true;
@@ -9476,6 +9490,9 @@ public class ObjectEntryLocalServiceImpl
 
 	@Reference
 	private DDMExpressionFactory _ddmExpressionFactory;
+
+	@Reference
+	private DepotEntryLocalService _depotEntryLocalService;
 
 	@Reference
 	private DiscussionPermission _discussionPermission;
