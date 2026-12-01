@@ -11,12 +11,16 @@ import com.liferay.cms.migration.web.internal.migration.CMSMigrationReport;
 import com.liferay.cms.migration.web.internal.migration.entry.LocalizedValuesUtil;
 import com.liferay.cms.migration.web.internal.migration.reference.InfoItemReferenceMapper;
 import com.liferay.cms.migration.web.internal.migration.reference.JournalTemplateScriptRewriter;
+import com.liferay.cms.migration.web.internal.migration.reference.RepeatableGroup;
 import com.liferay.dynamic.data.mapping.constants.DDMTemplateConstants;
+import com.liferay.dynamic.data.mapping.model.DDMFormField;
 import com.liferay.dynamic.data.mapping.model.DDMStructure;
 import com.liferay.dynamic.data.mapping.model.DDMTemplate;
 import com.liferay.dynamic.data.mapping.service.DDMTemplateLocalService;
 import com.liferay.journal.model.JournalArticle;
 import com.liferay.object.model.ObjectDefinition;
+import com.liferay.object.model.ObjectRelationship;
+import com.liferay.object.service.ObjectDefinitionLocalService;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.dao.orm.QueryUtil;
@@ -54,11 +58,13 @@ public class JournalTemplateMigrator {
 		DDMTemplateLocalService ddmTemplateLocalService,
 		InfoItemReferenceMapper infoItemReferenceMapper,
 		JournalTemplateScriptRewriter journalTemplateScriptRewriter,
+		ObjectDefinitionLocalService objectDefinitionLocalService,
 		Portal portal, TemplateEntryLocalService templateEntryLocalService) {
 
 		_ddmTemplateLocalService = ddmTemplateLocalService;
 		_infoItemReferenceMapper = infoItemReferenceMapper;
 		_journalTemplateScriptRewriter = journalTemplateScriptRewriter;
+		_objectDefinitionLocalService = objectDefinitionLocalService;
 		_portal = portal;
 		_templateEntryLocalService = templateEntryLocalService;
 	}
@@ -221,9 +227,35 @@ public class JournalTemplateMigrator {
 			"template ", ddmTemplate.getTemplateKey(), ". -->\n", script);
 	}
 
+	private RepeatableGroup _getRepeatableGroup(
+		CMSMigrationContext cmsMigrationContext, DDMFormField ddmFormField,
+		long objectDefinitionId) {
+
+		ObjectRelationship objectRelationship =
+			cmsMigrationContext.getRepeatableGroupObjectRelationship(
+				ddmFormField, objectDefinitionId);
+
+		if (objectRelationship == null) {
+			return null;
+		}
+
+		ObjectDefinition objectDefinition =
+			_objectDefinitionLocalService.fetchObjectDefinition(
+				objectDefinitionId);
+
+		if (objectDefinition == null) {
+			return null;
+		}
+
+		return new RepeatableGroup(
+			objectRelationship.getObjectDefinitionId2(),
+			objectRelationship.getName(),
+			objectDefinition.getRESTContextPath());
+	}
+
 	private String _getScript(
 		CMSMigrationContext cmsMigrationContext, DDMStructure ddmStructure,
-		DDMTemplate ddmTemplate) {
+		DDMTemplate ddmTemplate, ObjectDefinition objectDefinition) {
 
 		long ddmStructureClassNameId = _portal.getClassNameId(
 			DDMStructure.class);
@@ -247,6 +279,9 @@ public class JournalTemplateMigrator {
 				).put(
 					"ddm_template_key", ddmTemplate.getTemplateKey()
 				).build(),
+				objectDefinition.getObjectDefinitionId(),
+				(ddmFormField, objectDefinitionId) -> _getRepeatableGroup(
+					cmsMigrationContext, ddmFormField, objectDefinitionId),
 				ddmTemplate.getScript(),
 				StringBundler.concat(
 					TemplateConstants.TEMPLATE_SEPARATOR, StringPool.SLASH,
@@ -314,7 +349,9 @@ public class JournalTemplateMigrator {
 			CMSMigrationConstants.EXTERNAL_REFERENCE_CODE_PREFIX_DDM_TEMPLATE +
 				ddmTemplate.getTemplateId(),
 			objectDefinition,
-			_getScript(cmsMigrationContext, ddmStructure, ddmTemplate));
+			_getScript(
+				cmsMigrationContext, ddmStructure, ddmTemplate,
+				objectDefinition));
 
 		cmsMigrationContext.addTemplateEntryId(
 			ddmStructure.getStructureId(), ddmTemplate.getTemplateKey(),
@@ -422,6 +459,7 @@ public class JournalTemplateMigrator {
 	private final DDMTemplateLocalService _ddmTemplateLocalService;
 	private final InfoItemReferenceMapper _infoItemReferenceMapper;
 	private final JournalTemplateScriptRewriter _journalTemplateScriptRewriter;
+	private final ObjectDefinitionLocalService _objectDefinitionLocalService;
 	private final Portal _portal;
 	private final TemplateEntryLocalService _templateEntryLocalService;
 

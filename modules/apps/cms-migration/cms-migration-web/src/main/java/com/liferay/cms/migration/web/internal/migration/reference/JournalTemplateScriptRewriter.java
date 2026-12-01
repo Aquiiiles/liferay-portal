@@ -19,11 +19,16 @@ import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.util.LinkedHashMapBuilder;
 import com.liferay.portal.kernel.util.StringUtil;
 
+import java.util.ArrayDeque;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Queue;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -50,10 +55,25 @@ public class JournalTemplateScriptRewriter {
 	}
 
 	public Result rewrite(
-		DDMForm ddmForm, Map<String, String> literalTokens, String script,
-		String templatesPath) {
+		DDMForm ddmForm, Map<String, String> literalTokens,
+		long objectDefinitionId,
+		BiFunction<DDMFormField, Long, RepeatableGroup>
+			repeatableGroupBiFunction,
+		String script, String templatesPath) {
 
 		Result result = new Result();
+
+		Map<String, RepeatableGroupNode> repeatableGroupNodes =
+			new LinkedHashMap<>();
+
+		_collectRepeatableGroupNodes(
+			ddmForm.getDDMFormFields(), objectDefinitionId,
+			repeatableGroupBiFunction, repeatableGroupNodes);
+
+		StringBundler repeatableGroupAssignmentsSB = new StringBundler();
+
+		script = _rewriteRepeatableGroups(
+			repeatableGroupAssignmentsSB, repeatableGroupNodes, result, script);
 
 		Map<String, DDMFormField> ddmFormFields = new LinkedHashMap<>();
 		Set<String> fieldSetNames = new LinkedHashSet<>();
@@ -65,31 +85,23 @@ public class JournalTemplateScriptRewriter {
 				unsupportedNames);
 		}
 
-		String pathPattern = StringPool.BLANK;
-
-		if (!fieldSetNames.isEmpty()) {
-			StringBundler sb = new StringBundler();
-
-			sb.append("(?:(?:");
-
-			for (String fieldSetName : fieldSetNames) {
-				if (sb.index() > 1) {
-					sb.append(StringPool.PIPE);
-				}
-
-				sb.append(Pattern.quote(fieldSetName));
-			}
-
-			sb.append(")\\.)*");
-
-			pathPattern = sb.toString();
-		}
+		String pathPattern = _getPathPattern(fieldSetNames);
 
 		for (Map.Entry<String, DDMFormField> entry : ddmFormFields.entrySet()) {
 			String name = entry.getKey();
 
 			if (unsupportedNames.contains(name)) {
 				continue;
+			}
+
+			if (CMSMigrationDDMFormFieldUtil.isTypeImage(entry.getValue())) {
+				String altObjectFieldName =
+					CMSMigrationDDMFormFieldUtil.getAltObjectFieldName(
+						entry.getValue());
+
+				script = _replaceAltAttribute(
+					_getDataExpression("ObjectField_" + altObjectFieldName),
+					name, pathPattern, script);
 			}
 
 			String newScript = _replaceData(
@@ -142,10 +154,10 @@ public class JournalTemplateScriptRewriter {
 
 		script = _replaceTokens(literalTokens, script);
 
-		String assignments = _getAssignments(
-			literalTokens.get("article_group_id"), script, templatesPath);
-
-		result._script = assignments + script;
+		result._script = StringBundler.concat(
+			_getAssignments(
+				literalTokens.get("article_group_id"), script, templatesPath),
+			repeatableGroupAssignmentsSB, script);
 
 		return result;
 	}
@@ -169,6 +181,30 @@ public class JournalTemplateScriptRewriter {
 		private final Set<String> _unsupportedReferences =
 			new LinkedHashSet<>();
 
+	}
+
+	private void _addRepeatableGroupAliases(
+		String expression, RepeatableGroupNode repeatableGroupNode,
+		Queue<Map.Entry<String, RepeatableGroupNode>> queue, String script,
+		Set<String> visitedKeys) {
+
+		Pattern pattern = Pattern.compile(
+			StringBundler.concat(
+				"<#list\\s+", Pattern.quote(expression),
+				"\\s+as\\s+([A-Za-z_]\\w*)"));
+
+		Matcher matcher = pattern.matcher(script);
+
+		while (matcher.find()) {
+			String alias = matcher.group(1);
+
+			if (visitedKeys.add(
+					alias + StringPool.POUND +
+						System.identityHashCode(repeatableGroupNode))) {
+
+				queue.add(Map.entry(alias, repeatableGroupNode));
+			}
+		}
 	}
 
 	private void _collectDDMFormFields(
@@ -205,6 +241,97 @@ public class JournalTemplateScriptRewriter {
 			_collectDDMFormFields(
 				nestedDDMFormField, ddmFormFields, fieldSetNames, supported,
 				unsupportedNames);
+		}
+	}
+
+	private void _collectRepeatableGroupItems(
+		List<DDMFormField> ddmFormFields,
+		BiFunction<DDMFormField, Long, RepeatableGroup>
+			repeatableGroupBiFunction,
+		RepeatableGroupNode repeatableGroupNode) {
+
+		for (DDMFormField ddmFormField : ddmFormFields) {
+			if (CMSMigrationDDMFormFieldUtil.isIgnoredField(ddmFormField)) {
+				continue;
+			}
+
+			String name = ddmFormField.getFieldReference();
+
+			if (ddmFormField.isRepeatable()) {
+				RepeatableGroup repeatableGroup =
+					repeatableGroupBiFunction.apply(
+						ddmFormField,
+						repeatableGroupNode._repeatableGroup.
+							getObjectDefinitionId());
+
+				if (repeatableGroup == null) {
+					continue;
+				}
+
+				RepeatableGroupNode nestedRepeatableGroupNode =
+					new RepeatableGroupNode(ddmFormField, repeatableGroup);
+
+				_collectRepeatableGroupItems(
+					ddmFormField.getNestedDDMFormFields(),
+					repeatableGroupBiFunction, nestedRepeatableGroupNode);
+
+				repeatableGroupNode._nestedRepeatableGroupNodes.put(
+					name, nestedRepeatableGroupNode);
+
+				continue;
+			}
+
+			if (Objects.equals(
+					ddmFormField.getType(),
+					DDMFormFieldTypeConstants.FIELDSET)) {
+
+				repeatableGroupNode._fieldSetNames.add(name);
+			}
+			else {
+				repeatableGroupNode._itemDDMFormFields.put(name, ddmFormField);
+			}
+
+			_collectRepeatableGroupItems(
+				ddmFormField.getNestedDDMFormFields(),
+				repeatableGroupBiFunction, repeatableGroupNode);
+		}
+	}
+
+	private void _collectRepeatableGroupNodes(
+		List<DDMFormField> ddmFormFields, long objectDefinitionId,
+		BiFunction<DDMFormField, Long, RepeatableGroup>
+			repeatableGroupBiFunction,
+		Map<String, RepeatableGroupNode> repeatableGroupNodes) {
+
+		for (DDMFormField ddmFormField : ddmFormFields) {
+			if (CMSMigrationDDMFormFieldUtil.isIgnoredField(ddmFormField)) {
+				continue;
+			}
+
+			if (!ddmFormField.isRepeatable()) {
+				_collectRepeatableGroupNodes(
+					ddmFormField.getNestedDDMFormFields(), objectDefinitionId,
+					repeatableGroupBiFunction, repeatableGroupNodes);
+
+				continue;
+			}
+
+			RepeatableGroup repeatableGroup = repeatableGroupBiFunction.apply(
+				ddmFormField, objectDefinitionId);
+
+			if (repeatableGroup == null) {
+				continue;
+			}
+
+			RepeatableGroupNode repeatableGroupNode = new RepeatableGroupNode(
+				ddmFormField, repeatableGroup);
+
+			_collectRepeatableGroupItems(
+				ddmFormField.getNestedDDMFormFields(),
+				repeatableGroupBiFunction, repeatableGroupNode);
+
+			repeatableGroupNodes.put(
+				ddmFormField.getFieldReference(), repeatableGroupNode);
 		}
 	}
 
@@ -245,9 +372,20 @@ public class JournalTemplateScriptRewriter {
 	}
 
 	private String _getDataExpression(DDMFormField ddmFormField) {
-		String dataExpression = _getDataExpression(
-			"ObjectField_" +
-				CMSMigrationDDMFormFieldUtil.getObjectFieldName(ddmFormField));
+		String objectFieldName =
+			CMSMigrationDDMFormFieldUtil.getObjectFieldName(ddmFormField);
+
+		return _getDataExpression(
+			_getDataExpression("ObjectField_" + objectFieldName), ddmFormField);
+	}
+
+	private String _getDataExpression(String variableName) {
+		return StringBundler.concat(
+			".vars[", _quote(variableName), "].getData()");
+	}
+
+	private String _getDataExpression(
+		String dataExpression, DDMFormField ddmFormField) {
 
 		if (Objects.equals(
 				ddmFormField.getType(), DDMFormFieldTypeConstants.TEXT)) {
@@ -296,9 +434,60 @@ public class JournalTemplateScriptRewriter {
 		return sb.toString();
 	}
 
-	private String _getDataExpression(String variableName) {
-		return StringBundler.concat(
-			".vars[", _quote(variableName), "].getData()");
+	/**
+	 * Returns the expression that reads a field of a repeatable group item.
+	 * The item is the object entry that the REST API returns, so its fields
+	 * are plain values instead of template nodes.
+	 */
+	private String _getItemDataExpression(
+		String alias, DDMFormField ddmFormField) {
+
+		String businessType = CMSMigrationDDMFormFieldUtil.getBusinessType(
+			ddmFormField);
+		String reference = StringBundler.concat(
+			alias, StringPool.PERIOD,
+			CMSMigrationDDMFormFieldUtil.getObjectFieldName(ddmFormField));
+
+		if (businessType.equals(ObjectFieldConstants.BUSINESS_TYPE_BOOLEAN)) {
+			return "((" + reference + ")!false)?c";
+		}
+
+		String dataExpression = "((" + reference + ")!\"\")";
+
+		if (businessType.equals(
+				ObjectFieldConstants.BUSINESS_TYPE_ATTACHMENT)) {
+
+			dataExpression = "((" + reference + ".fileURL)!\"\")";
+		}
+		else if (businessType.equals(
+					ObjectFieldConstants.BUSINESS_TYPE_PICKLIST)) {
+
+			dataExpression = "((" + reference + ".key)!\"\")";
+		}
+
+		return _getDataExpression(dataExpression, ddmFormField);
+	}
+
+	private String _getPathPattern(Set<String> fieldSetNames) {
+		if (fieldSetNames.isEmpty()) {
+			return StringPool.BLANK;
+		}
+
+		StringBundler sb = new StringBundler();
+
+		sb.append("(?:(?:");
+
+		for (String fieldSetName : fieldSetNames) {
+			if (sb.index() > 1) {
+				sb.append(StringPool.PIPE);
+			}
+
+			sb.append(Pattern.quote(fieldSetName));
+		}
+
+		sb.append(")\\.)*");
+
+		return sb.toString();
 	}
 
 	private boolean _isNotVariableName(String name) {
@@ -333,6 +522,20 @@ public class JournalTemplateScriptRewriter {
 			new String[] {"\\\\", "\\\"", "$\\{", "#\\{"});
 
 		return StringPool.QUOTE + escaped + StringPool.QUOTE;
+	}
+
+	private String _replaceAltAttribute(
+		String altExpression, String name, String pathPattern, String script) {
+
+		if (_isNotVariableName(name)) {
+			return script;
+		}
+
+		return script.replaceAll(
+			StringBundler.concat(
+				"(?<![\\w.\"'])", pathPattern, Pattern.quote(name),
+				_ALT_ATTRIBUTE_PATTERN),
+			Matcher.quoteReplacement(altExpression));
 	}
 
 	private String _replaceData(
@@ -386,8 +589,202 @@ public class JournalTemplateScriptRewriter {
 		return sb.toString();
 	}
 
+	private String _rewriteRepeatableGroupAlias(
+		String alias, Queue<Map.Entry<String, RepeatableGroupNode>> queue,
+		RepeatableGroupNode repeatableGroupNode, Result result, String script,
+		Set<String> visitedKeys) {
+
+		String aliasPattern = "(?<![\\w.\"'])" + Pattern.quote(alias);
+
+		String prefix = StringBundler.concat(
+			aliasPattern, "\\.",
+			_getPathPattern(repeatableGroupNode._fieldSetNames));
+
+		for (Map.Entry<String, RepeatableGroupNode> entry :
+				repeatableGroupNode._nestedRepeatableGroupNodes.entrySet()) {
+
+			RepeatableGroupNode nestedRepeatableGroupNode = entry.getValue();
+
+			String expression = StringBundler.concat(
+				"((", alias, StringPool.PERIOD,
+				nestedRepeatableGroupNode._repeatableGroup.
+					getObjectRelationshipName(),
+				")![])?sort_by(\"id\")");
+
+			script = script.replaceAll(
+				StringBundler.concat(
+					prefix, Pattern.quote(entry.getKey()), _SIBLINGS_PATTERN),
+				Matcher.quoteReplacement(expression));
+
+			_addRepeatableGroupAliases(
+				expression, nestedRepeatableGroupNode, queue, script,
+				visitedKeys);
+		}
+
+		Map<String, DDMFormField> itemDDMFormFields = new LinkedHashMap<>(
+			repeatableGroupNode._itemDDMFormFields);
+
+		DDMFormField ddmFormField = repeatableGroupNode._ddmFormField;
+
+		if (!Objects.equals(
+				ddmFormField.getType(), DDMFormFieldTypeConstants.FIELDSET)) {
+
+			itemDDMFormFields.put(
+				StringPool.BLANK,
+				CMSMigrationDDMFormFieldUtil.getNonrepeatableDDMFormField(
+					ddmFormField));
+		}
+
+		for (Map.Entry<String, DDMFormField> entry :
+				itemDDMFormFields.entrySet()) {
+
+			String itemPattern = aliasPattern;
+			String name = entry.getKey();
+
+			if (!name.isEmpty()) {
+				itemPattern = prefix + Pattern.quote(name);
+			}
+
+			DDMFormField itemDDMFormField = entry.getValue();
+
+			String reference = StringBundler.concat(
+				alias, StringPool.PERIOD,
+				CMSMigrationDDMFormFieldUtil.getObjectFieldName(
+					itemDDMFormField));
+
+			script = script.replaceAll(
+				itemPattern + _ALT_ATTRIBUTE_PATTERN,
+				Matcher.quoteReplacement("((" + reference + "Alt)!\"\")"));
+			script = script.replaceAll(
+				itemPattern + _FILE_ENTRY_ID_ATTRIBUTE_PATTERN,
+				Matcher.quoteReplacement("((" + reference + ".id?c)!\"\")"));
+
+			String newScript = script.replaceAll(
+				itemPattern + _DATA_PATTERN,
+				Matcher.quoteReplacement(
+					_getItemDataExpression(alias, itemDDMFormField)));
+
+			if (!newScript.equals(script) &&
+				_changedBusinessTypes.contains(
+					CMSMigrationDDMFormFieldUtil.getBusinessType(
+						itemDDMFormField))) {
+
+				result._changedVariableNames.add(
+					itemDDMFormField.getFieldReference());
+			}
+
+			script = newScript;
+		}
+
+		Pattern pattern = Pattern.compile(
+			aliasPattern + "((?:\\.[A-Za-z_]\\w*)+)\\(");
+
+		Matcher matcher = pattern.matcher(script);
+
+		while (matcher.find()) {
+			String[] names = StringUtil.split(
+				matcher.group(1), StringPool.PERIOD);
+
+			if (names.length > 1) {
+				result._unsupportedReferences.add(names[names.length - 2]);
+			}
+			else {
+				result._unsupportedReferences.add(
+					ddmFormField.getFieldReference());
+			}
+		}
+
+		return script;
+	}
+
+	private String _rewriteRepeatableGroups(
+		StringBundler assignmentsSB,
+		Map<String, RepeatableGroupNode> repeatableGroupNodes, Result result,
+		String script) {
+
+		Queue<Map.Entry<String, RepeatableGroupNode>> queue =
+			new ArrayDeque<>();
+		Set<String> visitedKeys = new HashSet<>();
+
+		for (Map.Entry<String, RepeatableGroupNode> entry :
+				repeatableGroupNodes.entrySet()) {
+
+			String name = entry.getKey();
+
+			if (_isNotVariableName(name)) {
+				continue;
+			}
+
+			String itemsVariableName = name + "RepeatableGroupItems";
+
+			String newScript = script.replaceAll(
+				StringBundler.concat(
+					"(?<![\\w.\"'])(?:[A-Za-z_]\\w*\\.)*", Pattern.quote(name),
+					_SIBLINGS_PATTERN),
+				itemsVariableName);
+
+			if (newScript.equals(script)) {
+				continue;
+			}
+
+			script = newScript;
+
+			RepeatableGroupNode repeatableGroupNode = entry.getValue();
+
+			RepeatableGroup repeatableGroup =
+				repeatableGroupNode._repeatableGroup;
+
+			assignmentsSB.append("<#assign ");
+			assignmentsSB.append(itemsVariableName);
+			assignmentsSB.append(" = ((restClient.get(\"");
+			assignmentsSB.append(repeatableGroup.getRESTContextPath());
+			assignmentsSB.append("/\" + .vars[\"ObjectEntry_objectEntryId\"].");
+			assignmentsSB.append("getData() + \"/");
+			assignmentsSB.append(repeatableGroup.getObjectRelationshipName());
+			assignmentsSB.append(StringPool.QUESTION);
+
+			Set<String> nestedFields = new LinkedHashSet<>();
+
+			int depth = repeatableGroupNode.collectNestedFields(nestedFields);
+
+			if (!nestedFields.isEmpty()) {
+				assignmentsSB.append("nestedFields=");
+				assignmentsSB.append(StringUtil.merge(nestedFields));
+				assignmentsSB.append("&nestedFieldsDepth=");
+				assignmentsSB.append(depth);
+				assignmentsSB.append(StringPool.AMPERSAND);
+			}
+
+			assignmentsSB.append(
+				"pageSize=-1\").items)![])?sort_by(\"id\") />\n");
+
+			_addRepeatableGroupAliases(
+				itemsVariableName, repeatableGroupNode, queue, script,
+				visitedKeys);
+		}
+
+		Map.Entry<String, RepeatableGroupNode> entry = null;
+
+		while ((entry = queue.poll()) != null) {
+			script = _rewriteRepeatableGroupAlias(
+				entry.getKey(), queue, entry.getValue(), result, script,
+				visitedKeys);
+		}
+
+		return script;
+	}
+
+	private static final String _ALT_ATTRIBUTE_PATTERN =
+		"\\.getAttribute\\(\\s*[\"']alt[\"']\\s*\\)";
+
 	private static final String _DATA_PATTERN =
 		"\\.(?:getData\\(\\)|data(?![\\w(]))";
+
+	private static final String _FILE_ENTRY_ID_ATTRIBUTE_PATTERN =
+		"\\.getAttribute\\(\\s*[\"']fileEntryId[\"']\\s*\\)";
+
+	private static final String _SIBLINGS_PATTERN =
+		"\\.(?:getSiblings\\(\\)|siblings(?![\\w(]))";
 
 	private static final Set<String> _changedBusinessTypes = Set.of(
 		ObjectFieldConstants.BUSINESS_TYPE_ATTACHMENT,
@@ -403,5 +800,42 @@ public class JournalTemplateScriptRewriter {
 	private final JSONObject _reservedVariablesJSONObject;
 	private final JSONObject _tokensJSONObject;
 	private final Set<String> _unsupportedReferences;
+
+	private static class RepeatableGroupNode {
+
+		public int collectNestedFields(Set<String> nestedFields) {
+			int depth = 0;
+
+			for (RepeatableGroupNode repeatableGroupNode :
+					_nestedRepeatableGroupNodes.values()) {
+
+				nestedFields.add(
+					repeatableGroupNode._repeatableGroup.
+						getObjectRelationshipName());
+
+				depth = Math.max(
+					depth,
+					repeatableGroupNode.collectNestedFields(nestedFields) + 1);
+			}
+
+			return depth;
+		}
+
+		private RepeatableGroupNode(
+			DDMFormField ddmFormField, RepeatableGroup repeatableGroup) {
+
+			_ddmFormField = ddmFormField;
+			_repeatableGroup = repeatableGroup;
+		}
+
+		private final DDMFormField _ddmFormField;
+		private final Set<String> _fieldSetNames = new LinkedHashSet<>();
+		private final Map<String, DDMFormField> _itemDDMFormFields =
+			new LinkedHashMap<>();
+		private final Map<String, RepeatableGroupNode>
+			_nestedRepeatableGroupNodes = new LinkedHashMap<>();
+		private final RepeatableGroup _repeatableGroup;
+
+	}
 
 }

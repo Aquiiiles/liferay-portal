@@ -72,6 +72,7 @@ public class JournalTemplateScriptRewriterTest {
 				).put(
 					"ddm_template_key", "KEY"
 				).build(),
+				1, (ddmFormField, objectDefinitionId) -> null,
 				StringBundler.concat(
 					"<h1 id=\"${randomNamespace}\">${Title.getData()}</h1>",
 					"${Body.data}${Day.getData()}${Group.Inner.getData()}",
@@ -103,6 +104,7 @@ public class JournalTemplateScriptRewriterTest {
 			HashMapBuilder.put(
 				"article_group_id", "123"
 			).build(),
+			1, (ddmFormField, objectDefinitionId) -> null,
 			StringBundler.concat(
 				"<#list Items.getSiblings() as cur>${cur.getData()}</#list>",
 				"${journalContent.getContent(groupId, \"1\", \"\", \"\")}",
@@ -119,6 +121,98 @@ public class JournalTemplateScriptRewriterTest {
 		Assert.assertEquals(
 			SetUtil.fromArray(
 				"Items", "journalContent", "reserved-article-version"),
+			result.getUnsupportedReferences());
+	}
+
+	@Test
+	public void testRewriteRepeatableGroups() throws Exception {
+		JournalTemplateScriptRewriter journalTemplateScriptRewriter =
+			new JournalTemplateScriptRewriter(new JSONFactoryImpl());
+
+		DDMForm ddmForm = new DDMForm();
+
+		DDMFormField cardsDDMFormField = _createDDMFormField(
+			"cards", DDMFormFieldTypeConstants.FIELDSET);
+
+		cardsDDMFormField.setRepeatable(true);
+
+		DDMFormField bulletDDMFormField = _createDDMFormField(
+			"bullet", DDMFormFieldTypeConstants.TEXT);
+
+		bulletDDMFormField.setRepeatable(true);
+
+		cardsDDMFormField.addNestedDDMFormField(bulletDDMFormField);
+
+		cardsDDMFormField.addNestedDDMFormField(
+			_createDDMFormField("body", DDMFormFieldTypeConstants.RICH_TEXT));
+		cardsDDMFormField.addNestedDDMFormField(
+			_createDDMFormField("button", DDMFormFieldTypeConstants.CHECKBOX));
+		cardsDDMFormField.addNestedDDMFormField(
+			_createDDMFormField("image", DDMFormFieldTypeConstants.IMAGE));
+		cardsDDMFormField.addNestedDDMFormField(
+			_createDDMFormField(
+				"link", DDMFormFieldTypeConstants.LINK_TO_LAYOUT));
+
+		ddmForm.addDDMFormField(cardsDDMFormField);
+
+		DDMFormField notesDDMFormField = _createDDMFormField(
+			"notes", DDMFormFieldTypeConstants.TEXT);
+
+		notesDDMFormField.setRepeatable(true);
+
+		ddmForm.addDDMFormField(notesDDMFormField);
+
+		JournalTemplateScriptRewriter.Result result =
+			journalTemplateScriptRewriter.rewrite(
+				ddmForm, Collections.emptyMap(), 1,
+				(ddmFormField, objectDefinitionId) -> {
+					String name = ddmFormField.getFieldReference();
+
+					if (name.equals("bullet") && (objectDefinitionId == 2)) {
+						return new RepeatableGroup(
+							3, "cardsBullet", "/c/cardgroups");
+					}
+
+					if (name.equals("cards") && (objectDefinitionId == 1)) {
+						return new RepeatableGroup(
+							2, "structureCards", "/c/structures");
+					}
+
+					return null;
+				},
+				StringBundler.concat(
+					"<#if cards.getSiblings()?has_content>",
+					"<#list cards.getSiblings() as cur_cards>",
+					"${cur_cards.body.getData()}",
+					"${cur_cards.button.getData()}",
+					"<img alt=\"${cur_cards.image.getAttribute(\"alt\")}\" ",
+					"src=\"${cur_cards.image.getData()}\" />",
+					"<#list cur_cards.bullet.getSiblings() as cur_bullet>",
+					"${cur_bullet.getData()}</#list>",
+					"${cur_cards.link.getFriendlyUrl()}</#list></#if>",
+					"<#list notes.getSiblings() as cur_notes>",
+					"${cur_notes.getData()}</#list>"),
+				RandomTestUtil.randomString());
+
+		Assert.assertEquals(
+			StringBundler.concat(
+				"<#assign cardsRepeatableGroupItems = ((restClient.get(",
+				"\"/c/structures/\" + .vars[\"ObjectEntry_objectEntryId\"].",
+				"getData() + \"/structureCards?nestedFields=cardsBullet&",
+				"nestedFieldsDepth=1&pageSize=-1\").items)![])?sort_by(",
+				"\"id\") />\n<#if cardsRepeatableGroupItems?has_content>",
+				"<#list cardsRepeatableGroupItems as cur_cards>",
+				"${((cur_cards.body)!\"\")}${((cur_cards.button)!false)?c}",
+				"<img alt=\"${((cur_cards.imageAlt)!\"\")}\" ",
+				"src=\"${((cur_cards.image.fileURL)!\"\")}\" />",
+				"<#list ((cur_cards.cardsBullet)![])?sort_by(\"id\") as ",
+				"cur_bullet>${htmlUtil.escape(((cur_bullet.bullet)!\"\"))}",
+				"</#list>${cur_cards.link.getFriendlyUrl()}</#list></#if>",
+				"<#list notes.getSiblings() as cur_notes>",
+				"${cur_notes.getData()}</#list>"),
+			result.getScript());
+		Assert.assertEquals(
+			SetUtil.fromArray("link", "notes"),
 			result.getUnsupportedReferences());
 	}
 

@@ -333,7 +333,8 @@ public class CMSMigrationBackgroundTaskExecutor
 		JournalTemplateMigrator journalTemplateMigrator =
 			new JournalTemplateMigrator(
 				_ddmTemplateLocalService, infoItemReferenceMapper,
-				new JournalTemplateScriptRewriter(_jsonFactory), _portal,
+				new JournalTemplateScriptRewriter(_jsonFactory),
+				_objectDefinitionLocalService, _portal,
 				_templateEntryLocalService);
 
 		DisplayPageTemplateMigrator displayPageTemplateMigrator =
