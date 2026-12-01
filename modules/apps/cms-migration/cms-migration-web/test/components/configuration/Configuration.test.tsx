@@ -178,6 +178,165 @@ describe('Configuration', () => {
 		});
 	});
 
+	it('asks for the title fields of the objects only when objects is checked', async () => {
+		renderConfiguration();
+
+		expect(
+			screen.queryByText('cms-migration-title-object-field-names')
+		).not.toBeInTheDocument();
+		expect(
+			screen.queryByText('cms-migration-title-object-field-names-help')
+		).not.toBeInTheDocument();
+
+		await userEvent.click(screen.getByLabelText('objects'));
+
+		expect(
+			screen.getByLabelText('cms-migration-title-object-field-names')
+		).toHaveValue('');
+		expect(
+			screen.getByText('cms-migration-title-object-field-names-help')
+		).toBeInTheDocument();
+
+		await userEvent.click(screen.getByLabelText('objects'));
+
+		expect(
+			screen.queryByText('cms-migration-title-object-field-names')
+		).not.toBeInTheDocument();
+		expect(
+			screen.queryByText('cms-migration-title-object-field-names-help')
+		).not.toBeInTheDocument();
+
+		await userEvent.click(screen.getByLabelText('objects'));
+
+		expect(
+			screen.getByLabelText('cms-migration-title-object-field-names')
+		).toBeInTheDocument();
+	});
+
+	it('does not show or hide the title fields of the objects for the other options', async () => {
+		renderConfiguration();
+
+		const labels = [
+			'blogs',
+			'cms-migration-repeatable-fields',
+			'cms-migration-rewrite-pages',
+			'cms-migration-skip-unchanged-entries',
+			'documents-and-media',
+			'web-content',
+		];
+
+		for (const label of labels) {
+			await userEvent.click(screen.getByLabelText(label));
+
+			expect(
+				screen.queryByLabelText(
+					'cms-migration-title-object-field-names'
+				)
+			).not.toBeInTheDocument();
+
+			await userEvent.click(screen.getByLabelText(label));
+
+			expect(
+				screen.queryByLabelText(
+					'cms-migration-title-object-field-names'
+				)
+			).not.toBeInTheDocument();
+		}
+
+		await userEvent.click(screen.getByLabelText('objects'));
+
+		for (const label of labels) {
+			await userEvent.click(screen.getByLabelText(label));
+
+			expect(
+				screen.getByLabelText('cms-migration-title-object-field-names')
+			).toBeInTheDocument();
+
+			await userEvent.click(screen.getByLabelText(label));
+
+			expect(
+				screen.getByLabelText('cms-migration-title-object-field-names')
+			).toBeInTheDocument();
+		}
+	});
+
+	it('asks for the title fields of the objects while another migration is incomplete', async () => {
+		renderConfiguration({migrationIncomplete: true});
+
+		expect(
+			screen.queryByLabelText('cms-migration-title-object-field-names')
+		).not.toBeInTheDocument();
+
+		await userEvent.click(screen.getByLabelText('objects'));
+
+		expect(
+			screen.getByLabelText('cms-migration-title-object-field-names')
+		).toBeInTheDocument();
+
+		await userEvent.click(screen.getByLabelText('objects'));
+
+		expect(
+			screen.queryByLabelText('cms-migration-title-object-field-names')
+		).not.toBeInTheDocument();
+	});
+
+	it('keeps the title fields of the objects when objects is checked again', async () => {
+		renderConfiguration();
+
+		await userEvent.click(screen.getByLabelText('objects'));
+		await userEvent.type(
+			screen.getByLabelText('cms-migration-title-object-field-names'),
+			'name'
+		);
+		await userEvent.click(screen.getByLabelText('objects'));
+
+		expect(
+			screen.queryByLabelText('cms-migration-title-object-field-names')
+		).not.toBeInTheDocument();
+
+		await userEvent.click(screen.getByLabelText('objects'));
+
+		expect(
+			screen.getByLabelText('cms-migration-title-object-field-names')
+		).toHaveValue('name');
+	});
+
+	it('keeps the empty title fields of the objects after the page reloads', async () => {
+		const {unmount} = renderConfiguration();
+
+		await userEvent.click(screen.getByLabelText('objects'));
+
+		unmount();
+
+		renderConfiguration();
+
+		expect(screen.getByLabelText('objects')).toBeChecked();
+		expect(
+			screen.getByLabelText('cms-migration-title-object-field-names')
+		).toHaveValue('');
+	});
+
+	it('keeps the title fields of the objects after the migration is submitted', async () => {
+		const {unmount} = renderConfiguration();
+
+		await userEvent.click(screen.getByLabelText('objects'));
+		await userEvent.type(
+			screen.getByLabelText('cms-migration-title-object-field-names'),
+			'name'
+		);
+
+		await submitConfiguration();
+
+		unmount();
+
+		renderConfiguration();
+
+		expect(screen.getByLabelText('objects')).toBeChecked();
+		expect(
+			screen.getByLabelText('cms-migration-title-object-field-names')
+		).toHaveValue('name');
+	});
+
 	it('falls back to the default space when the kept one is gone', async () => {
 		const {unmount} = renderConfiguration();
 
@@ -435,6 +594,14 @@ describe('Configuration', () => {
 		renderConfiguration();
 
 		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+	});
+
+	it('has no accessibility violations with the title fields of the objects', async () => {
+		const {container} = renderConfiguration();
+
+		await userEvent.click(screen.getByLabelText('objects'));
+
+		await checkAccessibility({bestPractices: true, context: container});
 	});
 
 	it('has no accessibility violations with the warning', async () => {
