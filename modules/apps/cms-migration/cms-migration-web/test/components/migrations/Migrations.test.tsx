@@ -7,6 +7,8 @@
 import {checkAccessibility} from '@liferay/layout-js-components-web/test/__lib__/index';
 import {render, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import {openToast} from 'frontend-js-components-web';
+import {navigate} from 'frontend-js-web';
 import React from 'react';
 
 import '@testing-library/jest-dom';
@@ -18,7 +20,19 @@ import {
 	QUEUED_MIGRATION,
 } from '../../mocks/migrations';
 
+jest.mock('frontend-js-components-web', () => ({
+	...(jest.requireActual('frontend-js-components-web') as object),
+	openToast: jest.fn(),
+}));
+
+jest.mock('frontend-js-web', () => ({
+	...(jest.requireActual('frontend-js-web') as object),
+	navigate: jest.fn(),
+}));
+
 const OPEN_LOGS_URL = '/open-logs';
+
+const fetchMock = fetch as any;
 
 describe('Migrations', () => {
 	const languageGetImplementation = (
@@ -77,6 +91,7 @@ describe('Migrations', () => {
 					{
 						...COMPLETED_MIGRATION,
 						errors: ['Error 1'],
+						openLogsURL: OPEN_LOGS_URL,
 						warnings: ['Warning 1'],
 					},
 					IN_PROGRESS_MIGRATION,
@@ -449,5 +464,97 @@ describe('Migrations', () => {
 		expect(
 			screen.getByRole('button', {name: 'open-logs Migration 1'})
 		).toBeInTheDocument();
+	});
+
+	describe('when the open logs button is clicked', () => {
+		function mockOpenLogs(json: {error?: string; folderURL?: string}) {
+			fetchMock.mockResponseOnce(JSON.stringify(json));
+		}
+
+		function renderMigrationWithLogs() {
+			const {container} = render(
+				<Migrations
+					migrationIncomplete={false}
+					migrations={[
+						{
+							...COMPLETED_MIGRATION,
+							errors: ['Error 1'],
+							openLogsURL: OPEN_LOGS_URL,
+						},
+					]}
+				/>
+			);
+
+			return {
+				button: screen.getByRole('button', {
+					name: 'open-logs Migration 1',
+				}),
+				container,
+			};
+		}
+
+		it('opens the migration logs folder', async () => {
+			mockOpenLogs({folderURL: '/web/cms/e/view-folder/1/2'});
+
+			await userEvent.click(renderMigrationWithLogs().button);
+
+			expect(fetchMock).toHaveBeenCalledWith(
+				OPEN_LOGS_URL,
+				expect.objectContaining({method: 'POST'})
+			);
+			expect(navigate).toHaveBeenCalledWith('/web/cms/e/view-folder/1/2');
+			expect(openToast).not.toHaveBeenCalled();
+		});
+
+		it('disables the button while the logs are being opened', async () => {
+			fetchMock.mockImplementationOnce(() => new Promise(() => {}));
+
+			const {button} = renderMigrationWithLogs();
+
+			await userEvent.click(button);
+
+			expect(button).toBeDisabled();
+			expect(screen.getByTestId('loading-animation')).toBeInTheDocument();
+		});
+
+		it('has no accessibility violations while the logs are being opened', async () => {
+			fetchMock.mockImplementationOnce(() => new Promise(() => {}));
+
+			const {button, container} = renderMigrationWithLogs();
+
+			await userEvent.click(button);
+
+			await checkAccessibility({bestPractices: true, context: container});
+		});
+
+		it('shows the error and enables the button again when the logs cannot be opened', async () => {
+			mockOpenLogs({error: '<b>Error</b>'});
+
+			const {button} = renderMigrationWithLogs();
+
+			await userEvent.click(button);
+
+			expect(openToast).toHaveBeenCalledWith({
+				message: '&lt;b&gt;Error&lt;&#047;b&gt;',
+				type: 'danger',
+			});
+			expect(navigate).not.toHaveBeenCalled();
+			expect(button).toBeEnabled();
+		});
+
+		it('shows an unexpected error and enables the button again when the request fails', async () => {
+			fetchMock.mockImplementationOnce(() => Promise.reject(new Error()));
+
+			const {button} = renderMigrationWithLogs();
+
+			await userEvent.click(button);
+
+			expect(openToast).toHaveBeenCalledWith({
+				message: 'an-unexpected-error-occurred',
+				type: 'danger',
+			});
+			expect(navigate).not.toHaveBeenCalled();
+			expect(button).toBeEnabled();
+		});
 	});
 });
