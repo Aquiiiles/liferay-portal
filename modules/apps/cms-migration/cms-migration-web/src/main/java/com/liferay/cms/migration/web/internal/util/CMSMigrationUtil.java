@@ -19,8 +19,6 @@ import com.liferay.portal.kernel.json.JSONFactoryUtil;
 import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.language.LanguageUtil;
-import com.liferay.portal.kernel.log.Log;
-import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.portlet.LiferayPortletResponse;
 import com.liferay.portal.kernel.portlet.url.builder.PortletURLBuilder;
@@ -42,6 +40,21 @@ import java.util.Map;
  */
 public class CMSMigrationUtil {
 
+	public static DepotEntry fetchDepotEntry(
+		BackgroundTask backgroundTask,
+		DepotEntryLocalService depotEntryLocalService) {
+
+		Map<String, Serializable> taskContextMap =
+			backgroundTask.getTaskContextMap();
+
+		if (taskContextMap == null) {
+			return null;
+		}
+
+		return depotEntryLocalService.fetchDepotEntry(
+			MapUtil.getLong(taskContextMap, "depotEntryId"));
+	}
+
 	public static JSONArray getMigrationsJSONArray(
 			BackgroundTaskManager backgroundTaskManager,
 			DepotEntryLocalService depotEntryLocalService,
@@ -60,32 +73,6 @@ public class CMSMigrationUtil {
 			backgroundTask -> _toJSONObject(
 				backgroundTask, depotEntryLocalService, liferayPortletResponse,
 				redirect, themeDisplay));
-	}
-
-	private static CMSMigrationReport _getCMSMigrationReport(
-		BackgroundTask backgroundTask) {
-
-		String statusMessage = backgroundTask.getStatusMessage();
-
-		if (Validator.isNull(statusMessage)) {
-			return new CMSMigrationReport();
-		}
-
-		try {
-			return CMSMigrationReport.of(
-				JSONFactoryUtil.createJSONObject(statusMessage));
-		}
-		catch (Exception exception) {
-			if (_log.isDebugEnabled()) {
-				_log.debug(exception);
-			}
-
-			CMSMigrationReport cmsMigrationReport = new CMSMigrationReport();
-
-			cmsMigrationReport.addError(statusMessage);
-
-			return cmsMigrationReport;
-		}
 	}
 
 	private static int _getProgress(BackgroundTask backgroundTask) {
@@ -152,20 +139,8 @@ public class CMSMigrationUtil {
 	}
 
 	private static String _getTargetSpaceName(
-			BackgroundTask backgroundTask,
-			DepotEntryLocalService depotEntryLocalService,
-			ThemeDisplay themeDisplay)
+			DepotEntry depotEntry, ThemeDisplay themeDisplay)
 		throws Exception {
-
-		Map<String, Serializable> taskContextMap =
-			backgroundTask.getTaskContextMap();
-
-		if (taskContextMap == null) {
-			return null;
-		}
-
-		DepotEntry depotEntry = depotEntryLocalService.fetchDepotEntry(
-			MapUtil.getLong(taskContextMap, "depotEntryId"));
 
 		if (depotEntry == null) {
 			return null;
@@ -183,13 +158,16 @@ public class CMSMigrationUtil {
 			ThemeDisplay themeDisplay)
 		throws Exception {
 
-		CMSMigrationReport cmsMigrationReport = _getCMSMigrationReport(
+		CMSMigrationReport cmsMigrationReport = CMSMigrationReport.of(
 			backgroundTask);
 
 		Map<String, Long> counts = cmsMigrationReport.getCounts();
 
 		Format dateTimeFormat = FastDateFormatFactoryUtil.getDateTime(
 			themeDisplay.getLocale(), themeDisplay.getTimeZone());
+
+		DepotEntry depotEntry = fetchDepotEntry(
+			backgroundTask, depotEntryLocalService);
 
 		JSONObject jsonObject = JSONUtil.put(
 			"backgroundTaskId", backgroundTask.getBackgroundTaskId()
@@ -230,9 +208,7 @@ public class CMSMigrationUtil {
 			backgroundTask.getStatus() ==
 				BackgroundTaskConstants.STATUS_SUCCESSFUL
 		).put(
-			"targetSpaceName",
-			_getTargetSpaceName(
-				backgroundTask, depotEntryLocalService, themeDisplay)
+			"targetSpaceName", _getTargetSpaceName(depotEntry, themeDisplay)
 		).put(
 			"warnings",
 			JSONFactoryUtil.createJSONArray(cmsMigrationReport.getWarnings())
@@ -250,6 +226,21 @@ public class CMSMigrationUtil {
 				).setParameter(
 					"backgroundTaskId", backgroundTask.getBackgroundTaskId()
 				).buildString());
+
+			if ((depotEntry != null) &&
+				(cmsMigrationReport.hasErrors() ||
+				 cmsMigrationReport.hasWarnings())) {
+
+				jsonObject.put(
+					"openLogsURL",
+					PortletURLBuilder.createActionURL(
+						liferayPortletResponse
+					).setActionName(
+						"/cms_migration/open_cms_migration_logs"
+					).setParameter(
+						"backgroundTaskId", backgroundTask.getBackgroundTaskId()
+					).buildString());
+			}
 		}
 
 		if (backgroundTask.isInProgress()) {
@@ -270,8 +261,5 @@ public class CMSMigrationUtil {
 
 		return jsonObject;
 	}
-
-	private static final Log _log = LogFactoryUtil.getLog(
-		CMSMigrationUtil.class);
 
 }
