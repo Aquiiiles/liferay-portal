@@ -73,8 +73,16 @@ function MigrationRow({migration, numberFormat}: IProps) {
 
 	return (
 		<div className="border-bottom cms-migration-row mb-3 pb-3">
-			<ClayLayout.ContentRow noGutters="x" padded verticalAlign="center">
-				<ClayLayout.ContentCol expand>
+			<ClayLayout.ContentRow
+				className="flex-md-nowrap flex-wrap"
+				noGutters="x"
+				padded
+				verticalAlign="center"
+			>
+				<ClayLayout.ContentCol
+					className="cms-migration-row-title"
+					expand
+				>
 					<h3 className="h4">{name}</h3>
 
 					{targetSpaceName && (

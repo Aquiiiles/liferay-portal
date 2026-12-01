@@ -22,3 +22,9 @@
 		}
 	}
 }
+
+.cms-migration-row-title {
+	@include media-breakpoint-down(sm) {
+		flex-basis: 100%;
+	}
+}
