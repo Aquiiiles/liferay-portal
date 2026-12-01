@@ -537,9 +537,7 @@ public class PortletReferenceRewriter {
 			"templateEntryId",
 			new String[] {String.valueOf(blogsTemplateEntryId)});
 
-		_replacePortlet(
-			layout, portletId, AssetPublisherPortletKeys.ASSET_PUBLISHER,
-			preferences);
+		_replacePortlet(layout, portletId, preferences);
 
 		cmsMigrationContext.getCMSMigrationReport(
 		).increment(
@@ -548,7 +546,7 @@ public class PortletReferenceRewriter {
 	}
 
 	private void _replacePortlet(
-			Layout layout, String oldPortletId, String newPortletName,
+			Layout layout, String oldPortletId,
 			Map<String, String[]> newPreferences)
 		throws Exception {
 
@@ -558,7 +556,8 @@ public class PortletReferenceRewriter {
 			instanceId = PortletIdCodec.generateInstanceId();
 		}
 
-		String newPortletId = PortletIdCodec.encode(newPortletName, instanceId);
+		String newPortletId = PortletIdCodec.encode(
+			AssetPublisherPortletKeys.ASSET_PUBLISHER, instanceId);
 
 		PortletPreferences portletPreferences =
 			_portletPreferencesLocalService.getPreferences(
@@ -579,7 +578,8 @@ public class PortletReferenceRewriter {
 
 		if (layout.isTypeContent()) {
 			_replacePortletInFragmentEntryLink(
-				layout, oldPortletId, newPortletName, instanceId);
+				layout, oldPortletId, AssetPublisherPortletKeys.ASSET_PUBLISHER,
+				instanceId);
 		}
 		else {
 			layout = _layoutLocalService.getLayout(layout.getPlid());
@@ -813,9 +813,7 @@ public class PortletReferenceRewriter {
 				new String[] {String.valueOf(templateEntryId)});
 		}
 
-		_replacePortlet(
-			layout, portletId, AssetPublisherPortletKeys.ASSET_PUBLISHER,
-			preferences);
+		_replacePortlet(layout, portletId, preferences);
 	}
 
 	private boolean _replaceWithContentDisplayFragment(
