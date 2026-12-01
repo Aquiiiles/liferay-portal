@@ -14,6 +14,7 @@ export interface IMigration {
 	inProgress: boolean;
 	itemTitle?: string;
 	name: string;
+	openLogsURL?: string;
 	phaseLabel?: string;
 	progress: number;
 	statusDisplayType: LabelDisplayType;
