@@ -233,36 +233,38 @@ export default function Configuration({
 						))}
 					</ClayLayout.Row>
 
-					<ClayForm.Group>
-						<label
-							htmlFor={`${portletNamespace}titleObjectFieldNames`}
-						>
-							{Liferay.Language.get(
-								'cms-migration-title-object-field-names'
-							)}
-						</label>
-
-						<ClayInput
-							id={`${portletNamespace}titleObjectFieldNames`}
-							name={`${portletNamespace}titleObjectFieldNames`}
-							onChange={(event) =>
-								updateForm(
-									'titleObjectFieldNames',
-									event.target.value
-								)
-							}
-							type="text"
-							value={form.titleObjectFieldNames}
-						/>
-
-						<ClayForm.FeedbackGroup>
-							<ClayForm.Text>
+					{form.migrateObjectEntries && (
+						<ClayForm.Group>
+							<label
+								htmlFor={`${portletNamespace}titleObjectFieldNames`}
+							>
 								{Liferay.Language.get(
-									'cms-migration-title-object-field-names-help'
+									'cms-migration-title-object-field-names'
 								)}
-							</ClayForm.Text>
-						</ClayForm.FeedbackGroup>
-					</ClayForm.Group>
+							</label>
+
+							<ClayInput
+								id={`${portletNamespace}titleObjectFieldNames`}
+								name={`${portletNamespace}titleObjectFieldNames`}
+								onChange={(event) =>
+									updateForm(
+										'titleObjectFieldNames',
+										event.target.value
+									)
+								}
+								type="text"
+								value={form.titleObjectFieldNames}
+							/>
+
+							<ClayForm.FeedbackGroup>
+								<ClayForm.Text>
+									{Liferay.Language.get(
+										'cms-migration-title-object-field-names-help'
+									)}
+								</ClayForm.Text>
+							</ClayForm.FeedbackGroup>
+						</ClayForm.Group>
+					)}
 				</ClayLayout.SheetSection>
 
 				{migrationIncomplete && (

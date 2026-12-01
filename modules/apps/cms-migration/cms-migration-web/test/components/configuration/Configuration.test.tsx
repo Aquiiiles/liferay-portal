@@ -105,7 +105,6 @@ describe('Configuration', () => {
 			[`${PORTLET_NAMESPACE}rewritePages`]: true,
 			[`${PORTLET_NAMESPACE}skipUnchangedEntries`]: false,
 			[`${PORTLET_NAMESPACE}sourceGroupId`]: '1',
-			[`${PORTLET_NAMESPACE}titleObjectFieldNames`]: '',
 		});
 	});
 
@@ -151,6 +150,7 @@ describe('Configuration', () => {
 		await userEvent.click(
 			screen.getByLabelText('cms-migration-repeatable-fields')
 		);
+		await userEvent.click(screen.getByLabelText('objects'));
 		await userEvent.type(
 			screen.getByLabelText('cms-migration-title-object-field-names'),
 			'name'
@@ -169,7 +169,7 @@ describe('Configuration', () => {
 			[`${PORTLET_NAMESPACE}migrateBlogsEntries`]: false,
 			[`${PORTLET_NAMESPACE}migrateFileEntries`]: true,
 			[`${PORTLET_NAMESPACE}migrateJournalArticles`]: true,
-			[`${PORTLET_NAMESPACE}migrateObjectEntries`]: false,
+			[`${PORTLET_NAMESPACE}migrateObjectEntries`]: true,
 			[`${PORTLET_NAMESPACE}migrateRepeatableFields`]: true,
 			[`${PORTLET_NAMESPACE}rewritePages`]: true,
 			[`${PORTLET_NAMESPACE}sourceGroupId`]: '2',
