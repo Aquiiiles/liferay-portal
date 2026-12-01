@@ -7,7 +7,6 @@ package com.liferay.cms.migration.web.internal.util;
 
 import com.liferay.cms.migration.web.internal.background.task.CMSMigrationBackgroundTaskExecutor;
 import com.liferay.cms.migration.web.internal.migration.CMSMigrationReport;
-import com.liferay.cms.migration.web.internal.migration.CMSMigrationURLMapping;
 import com.liferay.depot.model.DepotEntry;
 import com.liferay.depot.service.DepotEntryLocalService;
 import com.liferay.portal.kernel.backgroundtask.BackgroundTask;
@@ -15,6 +14,7 @@ import com.liferay.portal.kernel.backgroundtask.BackgroundTaskManager;
 import com.liferay.portal.kernel.backgroundtask.BackgroundTaskStatus;
 import com.liferay.portal.kernel.backgroundtask.BackgroundTaskStatusRegistryUtil;
 import com.liferay.portal.kernel.backgroundtask.constants.BackgroundTaskConstants;
+import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.json.JSONArray;
 import com.liferay.portal.kernel.json.JSONFactoryUtil;
 import com.liferay.portal.kernel.json.JSONObject;
@@ -24,6 +24,8 @@ import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.portlet.LiferayPortletResponse;
 import com.liferay.portal.kernel.portlet.url.builder.PortletURLBuilder;
 import com.liferay.portal.kernel.portlet.url.builder.ResourceURLBuilder;
+import com.liferay.portal.kernel.security.auth.PrincipalException;
+import com.liferay.portal.kernel.security.permission.PermissionChecker;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.FastDateFormatFactoryUtil;
 import com.liferay.portal.kernel.util.GetterUtil;
@@ -35,8 +37,8 @@ import java.io.Serializable;
 
 import java.text.Format;
 
-import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * @author Albert Gomes Cabral
@@ -56,6 +58,37 @@ public class CMSMigrationUtil {
 
 		return depotEntryLocalService.fetchDepotEntry(
 			MapUtil.getLong(taskContextMap, "depotEntryId"));
+	}
+
+	/**
+	 * Returns the background task of a CMS migration in the company of the
+	 * user, who must be a company administrator.
+	 */
+	public static BackgroundTask getBackgroundTask(
+			BackgroundTaskManager backgroundTaskManager, long backgroundTaskId,
+			ThemeDisplay themeDisplay)
+		throws PortalException {
+
+		PermissionChecker permissionChecker =
+			themeDisplay.getPermissionChecker();
+
+		if (!permissionChecker.isCompanyAdmin()) {
+			throw new PrincipalException.MustBeCompanyAdmin(
+				permissionChecker.getUserId());
+		}
+
+		BackgroundTask backgroundTask = backgroundTaskManager.getBackgroundTask(
+			backgroundTaskId);
+
+		if (!Objects.equals(
+				backgroundTask.getTaskExecutorClassName(),
+				CMSMigrationBackgroundTaskExecutor.class.getName()) ||
+			(backgroundTask.getCompanyId() != themeDisplay.getCompanyId())) {
+
+			throw new PrincipalException();
+		}
+
+		return backgroundTask;
 	}
 
 	public static JSONArray getMigrationsJSONArray(
@@ -246,19 +279,14 @@ public class CMSMigrationUtil {
 			}
 		}
 
-		List<CMSMigrationURLMapping> cmsMigrationURLMappings =
-			cmsMigrationReport.getCMSMigrationURLMappings();
-
-		if (!cmsMigrationURLMappings.isEmpty()) {
+		if (cmsMigrationReport.getURLMappingsCount() > 0) {
 			jsonObject.put(
 				"urlMappings",
 				JSONUtil.put(
 					"actionRequiredCount",
-					ListUtil.count(
-						cmsMigrationURLMappings,
-						CMSMigrationURLMapping::isActionRequired)
+					cmsMigrationReport.getURLMappingsActionRequiredCount()
 				).put(
-					"count", cmsMigrationURLMappings.size()
+					"count", cmsMigrationReport.getURLMappingsCount()
 				).put(
 					"exportURL",
 					ResourceURLBuilder.createResourceURL(
@@ -269,29 +297,14 @@ public class CMSMigrationUtil {
 						"/cms_migration/export_url_mappings"
 					).buildString()
 				).put(
-					"items",
-					JSONUtil.toJSONArray(
-						ListUtil.subList(cmsMigrationURLMappings, 0, 100),
-						cmsMigrationURLMapping -> JSONUtil.put(
-							"actionRequired",
-							cmsMigrationURLMapping.isActionRequired()
-						).put(
-							"newURL", cmsMigrationURLMapping.getNewURL()
-						).put(
-							"oldURL", cmsMigrationURLMapping.getOldURL()
-						).put(
-							"statusLabel",
-							LanguageUtil.get(
-								themeDisplay.getLocale(),
-								"cms-migration-url-mapping-status-" +
-									cmsMigrationURLMapping.getStatus())
-						).put(
-							"type",
-							LanguageUtil.get(
-								themeDisplay.getLocale(),
-								"cms-migration-" +
-									cmsMigrationURLMapping.getType())
-						))
+					"itemsURL",
+					ResourceURLBuilder.createResourceURL(
+						liferayPortletResponse
+					).setParameter(
+						"backgroundTaskId", backgroundTask.getBackgroundTaskId()
+					).setResourceID(
+						"/cms_migration/get_url_mappings"
+					).buildString()
 				));
 		}
 

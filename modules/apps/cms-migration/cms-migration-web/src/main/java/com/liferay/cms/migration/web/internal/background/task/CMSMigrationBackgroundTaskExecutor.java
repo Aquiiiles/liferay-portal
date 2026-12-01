@@ -15,6 +15,8 @@ import com.liferay.blogs.service.BlogsEntryLocalService;
 import com.liferay.cms.migration.web.internal.migration.CMSMigrationContext;
 import com.liferay.cms.migration.web.internal.migration.CMSMigrationManager;
 import com.liferay.cms.migration.web.internal.migration.CMSMigrationReport;
+import com.liferay.cms.migration.web.internal.migration.CMSMigrationURLMapping;
+import com.liferay.cms.migration.web.internal.migration.CMSMigrationURLMappingsAttachment;
 import com.liferay.cms.migration.web.internal.migration.content.BlogsEntryMigrator;
 import com.liferay.cms.migration.web.internal.migration.content.FileEntryMigrator;
 import com.liferay.cms.migration.web.internal.migration.content.FolderMigrator;
@@ -82,6 +84,7 @@ import com.liferay.object.service.ObjectFolderLocalService;
 import com.liferay.object.service.ObjectRelationshipLocalService;
 import com.liferay.portal.kernel.backgroundtask.BackgroundTask;
 import com.liferay.portal.kernel.backgroundtask.BackgroundTaskExecutor;
+import com.liferay.portal.kernel.backgroundtask.BackgroundTaskManager;
 import com.liferay.portal.kernel.backgroundtask.BackgroundTaskResult;
 import com.liferay.portal.kernel.backgroundtask.BackgroundTaskStatusMessageSender;
 import com.liferay.portal.kernel.backgroundtask.BackgroundTaskStatusMessageTranslator;
@@ -123,6 +126,7 @@ import com.liferay.template.service.TemplateEntryLocalService;
 
 import java.io.Serializable;
 
+import java.util.List;
 import java.util.Map;
 
 import org.osgi.service.component.annotations.Component;
@@ -231,6 +235,25 @@ public class CMSMigrationBackgroundTaskExecutor
 			PrincipalThreadLocal.setName(name);
 			PermissionThreadLocal.setPermissionChecker(permissionChecker);
 			ServiceContextThreadLocal.popServiceContext();
+		}
+
+		List<CMSMigrationURLMapping> cmsMigrationURLMappings =
+			cmsMigrationReport.getCMSMigrationURLMappings();
+
+		if (!cmsMigrationURLMappings.isEmpty()) {
+			try {
+				CMSMigrationURLMappingsAttachment.add(
+					_backgroundTaskManager,
+					backgroundTask.getBackgroundTaskId(),
+					cmsMigrationURLMappings, user.getUserId());
+			}
+			catch (Exception exception) {
+				_log.error(exception);
+
+				cmsMigrationReport.addError(
+					"Unable to save the URL mappings: " +
+						exception.getMessage());
+			}
 		}
 
 		if ((status == BackgroundTaskConstants.STATUS_SUCCESSFUL) &&
@@ -469,6 +492,9 @@ public class CMSMigrationBackgroundTaskExecutor
 
 	@Reference
 	private AttachmentManager _attachmentManager;
+
+	@Reference
+	private BackgroundTaskManager _backgroundTaskManager;
 
 	@Reference
 	private BackgroundTaskStatusMessageSender

@@ -3,7 +3,10 @@
  * SPDX-License-Identifier: LGPL-2.1-or-later OR LicenseRef-Liferay-DXP-EULA-2.0.0-2023-06
  */
 
-import {IMigration} from '../../src/main/resources/META-INF/resources/js/types/Migration';
+import {
+	IMigration,
+	IURLMapping,
+} from '../../src/main/resources/META-INF/resources/js/types/Migration';
 
 export const COMPLETED_MIGRATION: IMigration = {
 	backgroundTaskId: 1,
@@ -30,31 +33,33 @@ export const COMPLETED_MIGRATION_WITH_URL_MAPPINGS: IMigration = {
 		actionRequiredCount: 2,
 		count: 3,
 		exportURL: 'http://localhost/export_url_mappings',
-		items: [
-			{
-				actionRequired: true,
-				newURL: '/documents/20/0/logo.png/uuid',
-				oldURL: '/documents/d/guest/logo-png',
-				statusLabel: 'Update Manually',
-				type: 'Documents',
-			},
-			{
-				actionRequired: true,
-				newURL: '/web/guest/web-content/space/welcome',
-				oldURL: '/web/guest/w/welcome',
-				statusLabel: 'Update Manually',
-				type: 'Web Content',
-			},
-			{
-				actionRequired: false,
-				newURL: '/web/guest/web-content/space/about',
-				oldURL: '/web/guest/w/about',
-				statusLabel: 'Not Needed',
-				type: 'Web Content',
-			},
-		],
+		itemsURL: 'http://localhost/get_url_mappings?p_p_id=cms_migration',
 	},
 };
+
+export const URL_MAPPINGS: IURLMapping[] = [
+	{
+		actionRequired: true,
+		newURL: '/documents/20/0/logo.png/uuid',
+		oldURL: '/documents/d/guest/logo-png',
+		statusLabel: 'Update Manually',
+		type: 'Documents',
+	},
+	{
+		actionRequired: true,
+		newURL: '/web/guest/web-content/space/welcome',
+		oldURL: '/web/guest/w/welcome',
+		statusLabel: 'Update Manually',
+		type: 'Web Content',
+	},
+	{
+		actionRequired: false,
+		newURL: '/web/guest/web-content/space/about',
+		oldURL: '/web/guest/w/about',
+		statusLabel: 'Not Needed',
+		type: 'Web Content',
+	},
+];
 
 export const IN_PROGRESS_MIGRATION: IMigration = {
 	backgroundTaskId: 2,

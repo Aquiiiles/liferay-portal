@@ -8,6 +8,7 @@
 		"@clayui/label": "^3.166.0",
 		"@clayui/layout": "^3.166.0",
 		"@clayui/loading-indicator": "^3.166.0",
+		"@clayui/pagination-bar": "^3.166.0",
 		"@clayui/panel": "^3.166.0",
 		"@clayui/progress-bar": "^3.166.0",
 		"@clayui/table": "^3.166.0",

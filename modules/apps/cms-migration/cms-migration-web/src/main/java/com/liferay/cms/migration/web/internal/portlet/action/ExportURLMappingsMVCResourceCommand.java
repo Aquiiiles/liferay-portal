@@ -5,18 +5,15 @@
 
 package com.liferay.cms.migration.web.internal.portlet.action;
 
-import com.liferay.cms.migration.web.internal.background.task.CMSMigrationBackgroundTaskExecutor;
 import com.liferay.cms.migration.web.internal.constants.CMSMigrationPortletKeys;
-import com.liferay.cms.migration.web.internal.migration.CMSMigrationReport;
-import com.liferay.cms.migration.web.internal.migration.CMSMigrationURLMapping;
+import com.liferay.cms.migration.web.internal.migration.CMSMigrationURLMappingsAttachment;
+import com.liferay.cms.migration.web.internal.util.CMSMigrationUtil;
 import com.liferay.petra.string.CharPool;
 import com.liferay.portal.kernel.backgroundtask.BackgroundTask;
 import com.liferay.portal.kernel.backgroundtask.BackgroundTaskManager;
 import com.liferay.portal.kernel.language.Language;
 import com.liferay.portal.kernel.portlet.bridges.mvc.BaseMVCResourceCommand;
 import com.liferay.portal.kernel.portlet.bridges.mvc.MVCResourceCommand;
-import com.liferay.portal.kernel.security.auth.PrincipalException;
-import com.liferay.portal.kernel.security.permission.PermissionChecker;
 import com.liferay.portal.kernel.servlet.ContentDispositionUtil;
 import com.liferay.portal.kernel.servlet.HttpHeaders;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
@@ -36,7 +33,6 @@ import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 
 import java.util.Locale;
-import java.util.Objects;
 
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
@@ -65,30 +61,12 @@ public class ExportURLMappingsMVCResourceCommand
 		ThemeDisplay themeDisplay = (ThemeDisplay)resourceRequest.getAttribute(
 			WebKeys.THEME_DISPLAY);
 
-		PermissionChecker permissionChecker =
-			themeDisplay.getPermissionChecker();
-
-		if (!permissionChecker.isCompanyAdmin()) {
-			throw new PrincipalException.MustBeCompanyAdmin(
-				permissionChecker.getUserId());
-		}
-
-		BackgroundTask backgroundTask =
-			_backgroundTaskManager.getBackgroundTask(
-				ParamUtil.getLong(resourceRequest, "backgroundTaskId"));
-
-		if (!Objects.equals(
-				backgroundTask.getTaskExecutorClassName(),
-				CMSMigrationBackgroundTaskExecutor.class.getName()) ||
-			(backgroundTask.getCompanyId() != themeDisplay.getCompanyId())) {
-
-			throw new PrincipalException();
-		}
+		BackgroundTask backgroundTask = CMSMigrationUtil.getBackgroundTask(
+			_backgroundTaskManager,
+			ParamUtil.getLong(resourceRequest, "backgroundTaskId"),
+			themeDisplay);
 
 		Locale locale = themeDisplay.getLocale();
-
-		CMSMigrationReport cmsMigrationReport = CMSMigrationReport.of(
-			backgroundTask);
 
 		resourceResponse.setContentType(ContentTypes.TEXT_CSV_UTF8);
 		resourceResponse.setProperty(
@@ -111,10 +89,9 @@ public class ExportURLMappingsMVCResourceCommand
 				_language.get(locale, "cms-migration-new-url"),
 				_language.get(locale, "status"));
 
-			for (CMSMigrationURLMapping cmsMigrationURLMapping :
-					cmsMigrationReport.getCMSMigrationURLMappings()) {
-
-				_writeRow(
+			CMSMigrationURLMappingsAttachment.forEach(
+				backgroundTask,
+				cmsMigrationURLMapping -> _writeRow(
 					writer,
 					_language.get(
 						locale,
@@ -124,8 +101,7 @@ public class ExportURLMappingsMVCResourceCommand
 					_language.get(
 						locale,
 						"cms-migration-url-mapping-status-" +
-							cmsMigrationURLMapping.getStatus()));
-			}
+							cmsMigrationURLMapping.getStatus())));
 		}
 	}
 

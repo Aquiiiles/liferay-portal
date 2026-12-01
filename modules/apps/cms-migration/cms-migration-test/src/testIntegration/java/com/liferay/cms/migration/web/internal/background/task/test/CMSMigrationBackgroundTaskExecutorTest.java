@@ -12,6 +12,7 @@ import com.liferay.asset.publisher.constants.AssetPublisherPortletKeys;
 import com.liferay.blogs.constants.BlogsPortletKeys;
 import com.liferay.blogs.model.BlogsEntry;
 import com.liferay.blogs.service.BlogsEntryLocalService;
+import com.liferay.counter.kernel.service.CounterLocalService;
 import com.liferay.depot.constants.DepotConstants;
 import com.liferay.depot.constants.DepotRolesConstants;
 import com.liferay.depot.model.DepotEntry;
@@ -89,10 +90,12 @@ import com.liferay.petra.io.unsync.UnsyncStringWriter;
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
+import com.liferay.portal.background.task.service.BackgroundTaskLocalService;
 import com.liferay.portal.configuration.test.util.ConfigurationTemporarySwapper;
 import com.liferay.portal.configuration.test.util.ConfigurationTestUtil;
 import com.liferay.portal.kernel.backgroundtask.BackgroundTask;
 import com.liferay.portal.kernel.backgroundtask.BackgroundTaskExecutor;
+import com.liferay.portal.kernel.backgroundtask.BackgroundTaskManager;
 import com.liferay.portal.kernel.backgroundtask.BackgroundTaskResult;
 import com.liferay.portal.kernel.backgroundtask.BackgroundTaskThreadLocal;
 import com.liferay.portal.kernel.backgroundtask.constants.BackgroundTaskConstants;
@@ -160,6 +163,7 @@ import com.liferay.portal.kernel.util.ContentTypes;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.HashMapDictionaryBuilder;
+import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.LocaleThreadLocal;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.Portal;
@@ -189,7 +193,11 @@ import com.liferay.template.service.TemplateEntryLocalService;
 
 import jakarta.portlet.PortletPreferences;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 import java.io.Serializable;
+
+import java.nio.charset.StandardCharsets;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -203,6 +211,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.zip.GZIPInputStream;
 
 import org.junit.After;
 import org.junit.Assert;
@@ -244,6 +253,10 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 
 	@After
 	public void tearDown() throws Exception {
+		for (long backgroundTaskId : _backgroundTaskIds) {
+			_backgroundTaskLocalService.deleteBackgroundTask(backgroundTaskId);
+		}
+
 		if (_objectDefinition != null) {
 			_objectDefinitionLocalService.deleteObjectDefinition(
 				_objectDefinition.getObjectDefinitionId());
@@ -4533,8 +4546,8 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 
 		_assertSuccessful(backgroundTaskResult);
 
-		JSONObject jsonObject = JSONFactoryUtil.createJSONObject(
-			backgroundTaskResult.getStatusMessage());
+		List<JSONObject> urlMappingJSONObjects = _getURLMappingJSONObjects(
+			backgroundTaskResult);
 
 		String groupURL =
 			_portal.getPathFriendlyURLPublic() + _group.getFriendlyURL();
@@ -4544,14 +4557,15 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 			"CMS_MIGRATION_BLOGS_ENTRY_" + blogsEntry.getEntryId());
 
 		_assertURLMapping(
-			jsonObject, groupURL + _getObjectEntryPath(blogsEntryObjectEntry),
+			urlMappingJSONObjects,
+			groupURL + _getObjectEntryPath(blogsEntryObjectEntry),
 			StringBundler.concat(groupURL, "/b/", blogsEntry.getUrlTitle()),
 			"update-manually", "blogs-entries");
 
 		ObjectEntry journalArticleObjectEntry = _getObjectEntry(journalArticle);
 
 		_assertURLMapping(
-			jsonObject,
+			urlMappingJSONObjects,
 			groupURL + _getObjectEntryPath(journalArticleObjectEntry),
 			StringBundler.concat(
 				groupURL, "/w/",
@@ -4566,7 +4580,7 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 				fileEntry.getFileEntryId());
 
 		_assertURLMapping(
-			jsonObject,
+			urlMappingJSONObjects,
 			_dlURLHelper.getPreviewURL(
 				attachmentFileEntry, attachmentFileEntry.getFileVersion(), null,
 				StringPool.BLANK, false, false),
@@ -4602,8 +4616,8 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 
 			_assertSuccessful(backgroundTaskResult);
 
-			JSONObject jsonObject = JSONFactoryUtil.createJSONObject(
-				backgroundTaskResult.getStatusMessage());
+			List<JSONObject> urlMappingJSONObjects = _getURLMappingJSONObjects(
+				backgroundTaskResult);
 
 			String groupURL =
 				_portal.getPathFriendlyURLPublic() + _group.getFriendlyURL();
@@ -4612,7 +4626,7 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 				globalJournalArticle);
 
 			_assertURLMapping(
-				jsonObject,
+				urlMappingJSONObjects,
 				groupURL + _getObjectEntryPath(globalJournalArticleObjectEntry),
 				StringBundler.concat(
 					groupURL, "/w/",
@@ -4624,7 +4638,7 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 				otherGlobalJournalArticle);
 
 			_assertURLMapping(
-				jsonObject,
+				urlMappingJSONObjects,
 				groupURL +
 					_getObjectEntryPath(otherGlobalJournalArticleObjectEntry),
 				StringBundler.concat(
@@ -5340,11 +5354,12 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 	}
 
 	private void _assertURLMapping(
-		JSONObject jsonObject, String newURL, String oldURL, String status,
-		String type) {
+			List<JSONObject> urlMappingJSONObjects, String newURL,
+			String oldURL, String status, String type)
+		throws Exception {
 
 		JSONObject urlMappingJSONObject = _getURLMappingJSONObject(
-			jsonObject, oldURL);
+			oldURL, urlMappingJSONObjects);
 
 		Assert.assertEquals(newURL, urlMappingJSONObject.getString("newURL"));
 		Assert.assertEquals(status, urlMappingJSONObject.getString("status"));
@@ -5453,26 +5468,42 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 			Map<String, Serializable> taskContextMap)
 		throws Exception {
 
-		long userId = TestPropsValues.getUserId();
+		// Add the background task without queueing it, so that the attachments
+		// of the migration have a background task
+
+		com.liferay.portal.background.task.model.BackgroundTask
+			backgroundTaskModel =
+				_backgroundTaskLocalService.createBackgroundTask(
+					_counterLocalService.increment());
+
+		backgroundTaskModel.setGroupId(_group.getGroupId());
+		backgroundTaskModel.setCompanyId(_group.getCompanyId());
+		backgroundTaskModel.setUserId(TestPropsValues.getUserId());
+		backgroundTaskModel.setName(RandomTestUtil.randomString());
+		backgroundTaskModel.setTaskExecutorClassName(
+			"com.liferay.cms.migration.web.internal.background.task." +
+				"CMSMigrationBackgroundTaskExecutor");
+
+		backgroundTaskModel = _backgroundTaskLocalService.addBackgroundTask(
+			backgroundTaskModel);
+
+		_backgroundTaskIds.add(backgroundTaskModel.getBackgroundTaskId());
 
 		BackgroundTask backgroundTask =
+			_backgroundTaskManager.getBackgroundTask(
+				backgroundTaskModel.getBackgroundTaskId());
+
+		return _backgroundTaskExecutor.execute(
 			(BackgroundTask)ProxyUtil.newProxyInstance(
 				BackgroundTask.class.getClassLoader(),
 				new Class<?>[] {BackgroundTask.class},
 				(proxy, method, arguments) -> {
-					String methodName = method.getName();
-
-					if (methodName.equals("getTaskContextMap")) {
+					if (Objects.equals(method.getName(), "getTaskContextMap")) {
 						return taskContextMap;
 					}
-					else if (methodName.equals("getUserId")) {
-						return userId;
-					}
 
-					return null;
-				});
-
-		return _backgroundTaskExecutor.execute(backgroundTask);
+					return method.invoke(backgroundTask, arguments);
+				}));
 	}
 
 	private BackgroundTaskResult _executeWithObjectEntries(
@@ -5779,13 +5810,9 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 	}
 
 	private JSONObject _getURLMappingJSONObject(
-		JSONObject jsonObject, String oldURL) {
+		String oldURL, List<JSONObject> urlMappingJSONObjects) {
 
-		JSONArray jsonArray = jsonObject.getJSONArray("urlMappings");
-
-		for (int i = 0; i < jsonArray.length(); i++) {
-			JSONObject urlMappingJSONObject = jsonArray.getJSONObject(i);
-
+		for (JSONObject urlMappingJSONObject : urlMappingJSONObjects) {
 			if (oldURL.equals(urlMappingJSONObject.getString("oldURL"))) {
 				return urlMappingJSONObject;
 			}
@@ -5793,7 +5820,67 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 
 		throw new AssertionError(
 			StringBundler.concat(
-				"No URL mapping for ", oldURL, " in ", jsonArray));
+				"No URL mapping for ", oldURL, " in ", urlMappingJSONObjects));
+	}
+
+	/**
+	 * Returns the URL mappings that the last migration stored as an attachment
+	 * of its background task, after asserting that its report only counts
+	 * them.
+	 */
+	private List<JSONObject> _getURLMappingJSONObjects(
+			BackgroundTaskResult backgroundTaskResult)
+		throws Exception {
+
+		BackgroundTask backgroundTask =
+			_backgroundTaskManager.getBackgroundTask(
+				_backgroundTaskIds.get(_backgroundTaskIds.size() - 1));
+
+		List<FileEntry> fileEntries =
+			backgroundTask.getAttachmentsFileEntries();
+
+		Assert.assertEquals(fileEntries.toString(), 1, fileEntries.size());
+
+		FileEntry fileEntry = fileEntries.get(0);
+
+		Assert.assertEquals("url-mappings.jsonl.gz", fileEntry.getTitle());
+
+		List<JSONObject> urlMappingJSONObjects = new ArrayList<>();
+
+		try (BufferedReader bufferedReader = new BufferedReader(
+				new InputStreamReader(
+					new GZIPInputStream(fileEntry.getContentStream()),
+					StandardCharsets.UTF_8))) {
+
+			String line = null;
+
+			while ((line = bufferedReader.readLine()) != null) {
+				urlMappingJSONObjects.add(
+					JSONFactoryUtil.createJSONObject(line));
+			}
+		}
+
+		JSONObject jsonObject = JSONFactoryUtil.createJSONObject(
+			backgroundTaskResult.getStatusMessage());
+
+		JSONObject urlMappingsJSONObject = jsonObject.getJSONObject(
+			"urlMappings");
+
+		Assert.assertEquals(
+			urlMappingsJSONObject.toString(), 2,
+			urlMappingsJSONObject.length());
+		Assert.assertEquals(
+			ListUtil.count(
+				urlMappingJSONObjects,
+				urlMappingJSONObject -> Objects.equals(
+					urlMappingJSONObject.getString("status"),
+					"update-manually")),
+			urlMappingsJSONObject.getLong("actionRequiredCount"));
+		Assert.assertEquals(
+			urlMappingJSONObjects.size(),
+			urlMappingsJSONObject.getLong("count"));
+
+		return urlMappingJSONObjects;
 	}
 
 	private boolean _hasViewResourcePermission(
@@ -6058,11 +6145,22 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 	)
 	private BackgroundTaskExecutor _backgroundTaskExecutor;
 
+	private final List<Long> _backgroundTaskIds = new ArrayList<>();
+
+	@Inject
+	private BackgroundTaskLocalService _backgroundTaskLocalService;
+
+	@Inject
+	private BackgroundTaskManager _backgroundTaskManager;
+
 	@Inject
 	private BlogsEntryLocalService _blogsEntryLocalService;
 
 	@Inject
 	private CompanyLocalService _companyLocalService;
+
+	@Inject
+	private CounterLocalService _counterLocalService;
 
 	@Inject
 	private DDMStructureLocalService _ddmStructureLocalService;

@@ -78,14 +78,14 @@ public class CMSMigrationReport {
 			}
 		}
 
-		JSONArray urlMappingsJSONArray = jsonObject.getJSONArray("urlMappings");
+		JSONObject urlMappingsJSONObject = jsonObject.getJSONObject(
+			"urlMappings");
 
-		if (urlMappingsJSONArray != null) {
-			for (int i = 0; i < urlMappingsJSONArray.length(); i++) {
-				cmsMigrationReport._cmsMigrationURLMappings.add(
-					CMSMigrationURLMapping.of(
-						urlMappingsJSONArray.getJSONObject(i)));
-			}
+		if (urlMappingsJSONObject != null) {
+			cmsMigrationReport._urlMappingsActionRequiredCount =
+				urlMappingsJSONObject.getLong("actionRequiredCount");
+			cmsMigrationReport._urlMappingsCount =
+				urlMappingsJSONObject.getLong("count");
 		}
 
 		JSONArray warningsJSONArray = jsonObject.getJSONArray("warnings");
@@ -104,6 +104,12 @@ public class CMSMigrationReport {
 		CMSMigrationURLMapping cmsMigrationURLMapping) {
 
 		_cmsMigrationURLMappings.add(cmsMigrationURLMapping);
+
+		if (cmsMigrationURLMapping.isActionRequired()) {
+			_urlMappingsActionRequiredCount++;
+		}
+
+		_urlMappingsCount++;
 	}
 
 	public synchronized void addError(String error) {
@@ -114,8 +120,23 @@ public class CMSMigrationReport {
 		_warnings.add(warning);
 	}
 
+	/**
+	 * Returns the URL mappings that the migration added to this report, with
+	 * the ones that require action first. A report read from a background
+	 * task has none, because the URL mappings are stored as an attachment of
+	 * the background task.
+	 *
+	 * @see CMSMigrationURLMappingsAttachment
+	 */
 	public List<CMSMigrationURLMapping> getCMSMigrationURLMappings() {
-		return _cmsMigrationURLMappings;
+		return ListUtil.sort(
+			_cmsMigrationURLMappings,
+			Comparator.comparing(
+				CMSMigrationURLMapping::isActionRequired
+			).reversed(
+			).thenComparing(
+				CMSMigrationURLMapping::getStatus
+			));
 	}
 
 	public Map<String, Long> getCounts() {
@@ -124,6 +145,14 @@ public class CMSMigrationReport {
 
 	public List<String> getErrors() {
 		return _errors;
+	}
+
+	public long getURLMappingsActionRequiredCount() {
+		return _urlMappingsActionRequiredCount;
+	}
+
+	public long getURLMappingsCount() {
+		return _urlMappingsCount;
 	}
 
 	public List<String> getWarnings() {
@@ -155,16 +184,11 @@ public class CMSMigrationReport {
 			"errors", JSONUtil.putAll(_errors.toArray())
 		).put(
 			"urlMappings",
-			JSONUtil.toJSONArray(
-				ListUtil.sort(
-					_cmsMigrationURLMappings,
-					Comparator.comparing(
-						CMSMigrationURLMapping::isActionRequired
-					).reversed(
-					).thenComparing(
-						CMSMigrationURLMapping::getStatus
-					)),
-				CMSMigrationURLMapping::toJSONObject, _log)
+			JSONUtil.put(
+				"actionRequiredCount", _urlMappingsActionRequiredCount
+			).put(
+				"count", _urlMappingsCount
+			)
 		).put(
 			"warnings", JSONUtil.putAll(_warnings.toArray())
 		);
@@ -177,6 +201,8 @@ public class CMSMigrationReport {
 		new ArrayList<>();
 	private final Map<String, Long> _counts = new TreeMap<>();
 	private final List<String> _errors = new ArrayList<>();
+	private long _urlMappingsActionRequiredCount;
+	private long _urlMappingsCount;
 	private final List<String> _warnings = new ArrayList<>();
 
 }

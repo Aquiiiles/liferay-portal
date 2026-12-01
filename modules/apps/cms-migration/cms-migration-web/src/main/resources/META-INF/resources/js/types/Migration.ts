@@ -37,5 +37,5 @@ export interface IURLMappings {
 	actionRequiredCount: number;
 	count: number;
 	exportURL: string;
-	items: IURLMapping[];
+	itemsURL: string;
 }

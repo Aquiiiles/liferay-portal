@@ -5,7 +5,7 @@
 
 // eslint-disable-next-line @liferay/portal/no-cross-module-deep-import
 import {checkAccessibility} from '@liferay/layout-js-components-web/test/__lib__/index';
-import {render, screen, within} from '@testing-library/react';
+import {render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {openToast} from 'frontend-js-components-web';
 import {navigate} from 'frontend-js-web';
@@ -19,6 +19,7 @@ import {
 	COMPLETED_MIGRATION_WITH_URL_MAPPINGS,
 	IN_PROGRESS_MIGRATION,
 	QUEUED_MIGRATION,
+	URL_MAPPINGS,
 } from '../../mocks/migrations';
 
 jest.mock('frontend-js-components-web', () => ({
@@ -35,6 +36,22 @@ const OPEN_LOGS_URL = '/open-logs';
 
 const fetchMock = fetch as any;
 
+function getFetchURL(call: number) {
+	return new URL((global.fetch as jest.Mock).mock.calls[call][0]);
+}
+
+function mockGetURLMappings() {
+	(global.fetch as jest.Mock).mockImplementation(() =>
+		Promise.resolve({
+			json: () =>
+				Promise.resolve({
+					items: URL_MAPPINGS,
+					totalCount: URL_MAPPINGS.length,
+				}),
+		})
+	);
+}
+
 describe('Migrations', () => {
 	const languageGetImplementation = (
 		Liferay.Language.get as jest.Mock
@@ -42,6 +59,8 @@ describe('Migrations', () => {
 
 	beforeEach(() => {
 		jest.clearAllMocks();
+
+		mockGetURLMappings();
 	});
 
 	afterEach(() => {
@@ -423,7 +442,7 @@ describe('Migrations', () => {
 		).toHaveAttribute('aria-expanded', 'false');
 	});
 
-	it('lists the old URL, the new URL, and the status of every migrated item in a collapsed panel', () => {
+	it('does not load the URL mappings until the panel is expanded', () => {
 		render(
 			<Migrations
 				migrationIncomplete={false}
@@ -434,10 +453,26 @@ describe('Migrations', () => {
 		expect(
 			screen.getByRole('button', {name: 'cms-migration-x-url-mappings'})
 		).toHaveAttribute('aria-expanded', 'false');
+		expect(global.fetch).not.toHaveBeenCalled();
+	});
 
-		const [, documentRow, webContentRow, siteContentRow] = within(
-			screen.getByRole('table', {hidden: true})
-		).getAllByRole('row', {hidden: true});
+	it('lists the old URL, the new URL, and the status of the first page of migrated items', async () => {
+		const user = userEvent.setup();
+
+		render(
+			<Migrations
+				migrationIncomplete={false}
+				migrations={[COMPLETED_MIGRATION_WITH_URL_MAPPINGS]}
+			/>
+		);
+
+		await user.click(
+			screen.getByRole('button', {name: 'cms-migration-x-url-mappings'})
+		);
+
+		const [, documentRow, webContentRow, siteContentRow] = await within(
+			await screen.findByRole('table')
+		).findAllByRole('row');
 
 		expect(documentRow).toHaveTextContent(
 			'Documents/documents/d/guest/logo-png/documents/20/0/logo.png/uuidUpdate Manually'
@@ -448,9 +483,41 @@ describe('Migrations', () => {
 		expect(siteContentRow).toHaveTextContent(
 			'Web Content/web/guest/w/about/web/guest/web-content/space/aboutNot Needed'
 		);
+
+		expect(global.fetch).toHaveBeenCalledTimes(1);
+
+		const fetchURL = getFetchURL(0);
+
+		expect(fetchURL.searchParams.get('_cms_migration_page')).toBe('1');
+		expect(fetchURL.searchParams.get('_cms_migration_pageSize')).toBe('20');
+		expect(fetchURL.searchParams.get('p_p_lifecycle')).toBe('2');
 		expect(
-			screen.queryByText('cms-migration-showing-x-of-y-url-mappings')
+			screen.queryByText('showing-x-to-x-of-x-entries')
 		).not.toBeInTheDocument();
+	});
+
+	it('tells when the URL mappings cannot be loaded', async () => {
+		const user = userEvent.setup();
+
+		(global.fetch as jest.Mock).mockImplementation(() =>
+			Promise.reject(new Error())
+		);
+
+		render(
+			<Migrations
+				migrationIncomplete={false}
+				migrations={[COMPLETED_MIGRATION_WITH_URL_MAPPINGS]}
+			/>
+		);
+
+		await user.click(
+			screen.getByRole('button', {name: 'cms-migration-x-url-mappings'})
+		);
+
+		expect(
+			await screen.findByText('an-unexpected-error-occurred')
+		).toBeInTheDocument();
+		expect(screen.queryByRole('table')).not.toBeInTheDocument();
 	});
 
 	it('tells how many old URLs must be updated manually', () => {
@@ -496,18 +563,11 @@ describe('Migrations', () => {
 		expect(screen.queryByText('0')).not.toBeInTheDocument();
 	});
 
-	it('tells how many URL mappings are left out of the panel', () => {
-		(Liferay.Language.get as jest.Mock).mockImplementation(
-			(key: string) => {
-				if (key === 'cms-migration-showing-x-of-y-url-mappings') {
-					return 'Showing {0} of {1} URL mappings.';
-				}
-				else if (key === 'cms-migration-x-url-mappings') {
-					return '{0} URL Mappings';
-				}
+	it('loads another page of URL mappings when the user changes the page', async () => {
+		const user = userEvent.setup();
 
-				return key;
-			}
+		(Liferay.Language.get as jest.Mock).mockImplementation((key: string) =>
+			key === 'cms-migration-x-url-mappings' ? '{0} URL Mappings' : key
 		);
 
 		render(
@@ -525,12 +585,22 @@ describe('Migrations', () => {
 			/>
 		);
 
-		expect(
+		await user.click(
 			screen.getByRole('button', {name: '250 URL Mappings'})
-		).toBeInTheDocument();
-		expect(
-			screen.getByText('Showing 3 of 250 URL mappings.', {exact: false})
-		).toBeInTheDocument();
+		);
+
+		await screen.findByRole('table');
+
+		await user.click(
+			screen.getByRole('button', {name: 'Go to the Next Page, 2'})
+		);
+
+		await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(2));
+
+		const fetchURL = getFetchURL(1);
+
+		expect(fetchURL.searchParams.get('_cms_migration_page')).toBe('2');
+		expect(fetchURL.searchParams.get('_cms_migration_pageSize')).toBe('20');
 	});
 
 	it('links to the CSV file with every URL mapping', () => {
