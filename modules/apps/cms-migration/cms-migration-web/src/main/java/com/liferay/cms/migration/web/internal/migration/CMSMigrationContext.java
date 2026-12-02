@@ -131,6 +131,10 @@ public class CMSMigrationContext {
 		_objectEntries.put(_getKey(className, classPK), objectEntry);
 	}
 
+	public void addPlannedObjectDefinition(String className, long classTypeId) {
+		_plannedObjectDefinitionKeys.add(_getKey(className, classTypeId));
+	}
+
 	public void addRepeatableGroupObjectRelationship(
 		DDMFormField ddmFormField, ObjectRelationship objectRelationship) {
 
@@ -299,6 +303,13 @@ public class CMSMigrationContext {
 		return _userId;
 	}
 
+	public boolean hasPlannedObjectDefinition(
+		String className, long classTypeId) {
+
+		return _plannedObjectDefinitionKeys.contains(
+			_getKey(className, classTypeId));
+	}
+
 	public boolean isDryRun() {
 		return _dryRun;
 	}
@@ -386,6 +397,7 @@ public class CMSMigrationContext {
 		new HashMap<>();
 	private final Map<String, ObjectEntry> _objectEntries = new HashMap<>();
 	private final Map<String, Long> _objectEntryFolderIds = new HashMap<>();
+	private final Set<String> _plannedObjectDefinitionKeys = new HashSet<>();
 	private final Map<String, ObjectRelationship>
 		_repeatableGroupObjectRelationships = new HashMap<>();
 	private Group _rewriteGroup;

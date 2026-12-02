@@ -54,6 +54,7 @@ import com.liferay.layout.page.template.service.LayoutPageTemplateEntryLocalServ
 import com.liferay.layout.test.util.ContentLayoutTestUtil;
 import com.liferay.layout.test.util.LayoutTestUtil;
 import com.liferay.list.type.model.ListTypeEntry;
+import com.liferay.list.type.service.ListTypeDefinitionLocalService;
 import com.liferay.object.constants.ObjectDefinitionConstants;
 import com.liferay.object.constants.ObjectEntryFolderConstants;
 import com.liferay.object.constants.ObjectFieldConstants;
@@ -588,6 +589,101 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 
 		Assert.assertEquals(
 			_originalObjectDefinitionIds, _getObjectDefinitionIds());
+	}
+
+	@Test
+	public void testExecuteWithDryRunAndDDMStructureWarnings()
+		throws Exception {
+
+		DDMForm ddmForm = DDMFormTestUtil.createDDMForm();
+
+		DDMFormField choiceDDMFormField = DDMFormTestUtil.createDDMFormField(
+			"choice", "choice", DDMFormFieldTypeConstants.SELECT, "string",
+			false, false, false);
+
+		DDMFormFieldOptions ddmFormFieldOptions =
+			choiceDDMFormField.getDDMFormFieldOptions();
+
+		String optionValue = RandomTestUtil.randomString();
+
+		ddmFormFieldOptions.addOptionLabel(
+			optionValue, LocaleUtil.US, optionValue);
+		ddmFormFieldOptions.addOptionLabel(
+			optionValue + StringPool.DASH, LocaleUtil.US, optionValue);
+
+		ddmForm.addDDMFormField(choiceDDMFormField);
+
+		DDMFormField fieldsetDDMFormField = DDMFormTestUtil.createDDMFormField(
+			"fieldset", "fieldset", DDMFormFieldTypeConstants.FIELDSET,
+			StringPool.BLANK, false, true, false);
+
+		fieldsetDDMFormField.addNestedDDMFormField(
+			DDMFormTestUtil.createDDMFormField(
+				"color", "color", DDMFormFieldTypeConstants.COLOR, "string",
+				false, false, false));
+
+		ddmForm.addDDMFormField(fieldsetDDMFormField);
+
+		DDMStructure ddmStructure = DDMStructureTestUtil.addStructure(
+			_group.getGroupId(), JournalArticle.class.getName(), ddmForm);
+
+		JournalTestUtil.addArticleWithXMLContent(
+			_group.getGroupId(),
+			StringBundler.concat(
+				"<root available-locales=\"en_US\" ",
+				"default-locale=\"en_US\">",
+				_getDynamicElement(
+					optionValue, "choice", DDMFormFieldTypeConstants.SELECT),
+				_getDynamicElement(
+					null, "fieldset", DDMFormFieldTypeConstants.FIELDSET,
+					_getDynamicElement(
+						RandomTestUtil.randomString(), "color",
+						DDMFormFieldTypeConstants.COLOR)),
+				"</root>"),
+			ddmStructure.getStructureKey(), null);
+
+		BackgroundTaskResult backgroundTaskResult = _execute(
+			HashMapBuilder.<String, Serializable>put(
+				"dryRun", true
+			).put(
+				"migrateJournalArticles", true
+			).put(
+				"migrateRepeatableFields", true
+			).put(
+				"sourceGroupId", _group.getGroupId()
+			).build());
+
+		_assertSuccessful(backgroundTaskResult);
+
+		Assert.assertEquals(
+			_originalObjectDefinitionIds, _getObjectDefinitionIds());
+		Assert.assertNull(
+			_listTypeDefinitionLocalService.
+				fetchListTypeDefinitionByExternalReferenceCode(
+					"CMS_MIGRATION_LIST_TYPE_" + ddmStructure.getStructureId() +
+						"_choice",
+					_group.getCompanyId()));
+
+		String warningsJSON = _getWarningsJSON(backgroundTaskResult);
+
+		Assert.assertTrue(
+			warningsJSON,
+			warningsJSON.contains(
+				"Skipped duplicate option " + optionValue + StringPool.DASH));
+		Assert.assertTrue(
+			warningsJSON,
+			warningsJSON.contains(
+				StringBundler.concat(
+					"Migrated the repeatable field fieldsetFieldSet of the ",
+					"structure ", ddmStructure.getStructureKey(),
+					" as JSON because it contains unsupported field types")));
+
+		backgroundTaskResult = _execute(_group.getGroupId(), true, false);
+
+		_assertSuccessful(backgroundTaskResult);
+
+		Assert.assertEquals(
+			_getWarningsJSON(backgroundTaskResult), warningsJSON);
 	}
 
 	@Test
@@ -5404,6 +5500,15 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 		return sb.toString();
 	}
 
+	private String _getWarningsJSON(BackgroundTaskResult backgroundTaskResult)
+		throws Exception {
+
+		JSONObject jsonObject = JSONFactoryUtil.createJSONObject(
+			backgroundTaskResult.getStatusMessage());
+
+		return String.valueOf(jsonObject.getJSONArray("warnings"));
+	}
+
 	private boolean _hasViewResourcePermission(
 			ObjectEntry objectEntry, Role role)
 		throws Exception {
@@ -5717,6 +5822,9 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 	@Inject
 	private LayoutPageTemplateEntryLocalService
 		_layoutPageTemplateEntryLocalService;
+
+	@Inject
+	private ListTypeDefinitionLocalService _listTypeDefinitionLocalService;
 
 	private ObjectDefinition _objectDefinition;
 

@@ -34,6 +34,7 @@ import com.liferay.object.model.ObjectDefinition;
 import com.liferay.object.model.ObjectEntry;
 import com.liferay.object.model.ObjectRelationship;
 import com.liferay.object.service.ObjectEntryLocalService;
+import com.liferay.petra.function.UnsafeConsumer;
 import com.liferay.petra.sql.dsl.DSLQueryFactoryUtil;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
@@ -108,25 +109,13 @@ public class JournalArticleMigrator {
 			return objectEntry;
 		}
 
-		JournalArticle journalArticle =
-			_journalArticleLocalService.fetchLatestArticle(
-				resourcePrimKey, WorkflowConstants.STATUS_APPROVED);
-
-		boolean approved = true;
+		JournalArticle journalArticle = _fetchJournalArticle(resourcePrimKey);
 
 		if (journalArticle == null) {
-			approved = false;
-
-			journalArticle = _journalArticleLocalService.fetchLatestArticle(
-				resourcePrimKey, WorkflowConstants.STATUS_ANY);
-		}
-
-		if ((journalArticle == null) || journalArticle.isInTrash() ||
-			(journalArticle.getClassNameId() !=
-				JournalArticleConstants.CLASS_NAME_ID_DEFAULT)) {
-
 			return null;
 		}
+
+		boolean approved = journalArticle.isApproved();
 
 		DDMStructure ddmStructure = journalArticle.getDDMStructure();
 
@@ -241,27 +230,15 @@ public class JournalArticleMigrator {
 	}
 
 	public void migrateAll(CMSMigrationContext cmsMigrationContext) {
-		for (JournalArticleResource journalArticleResource :
-				getJournalArticleResources(cmsMigrationContext)) {
+		_forEachJournalArticleResource(
+			cmsMigrationContext,
+			resourcePrimKey -> migrate(cmsMigrationContext, resourcePrimKey));
+	}
 
-			cmsMigrationContext.sendStatus(
-				journalArticleResource.getArticleId());
-
-			try {
-				migrate(
-					cmsMigrationContext,
-					journalArticleResource.getResourcePrimKey());
-			}
-			catch (Exception exception) {
-				cmsMigrationContext.getCMSMigrationReport(
-				).addError(
-					StringBundler.concat(
-						"Unable to migrate the web content ",
-						journalArticleResource.getArticleId(), ": ",
-						exception.getMessage())
-				);
-			}
-		}
+	public void planAll(CMSMigrationContext cmsMigrationContext) {
+		_forEachJournalArticleResource(
+			cmsMigrationContext,
+			resourcePrimKey -> _plan(cmsMigrationContext, resourcePrimKey));
 	}
 
 	private void _addLocalizedValues(
@@ -320,6 +297,52 @@ public class JournalArticleMigrator {
 		}
 
 		return deletedRepeatableGroupItems;
+	}
+
+	private JournalArticle _fetchJournalArticle(long resourcePrimKey) {
+		JournalArticle journalArticle =
+			_journalArticleLocalService.fetchLatestArticle(
+				resourcePrimKey, WorkflowConstants.STATUS_APPROVED);
+
+		if (journalArticle == null) {
+			journalArticle = _journalArticleLocalService.fetchLatestArticle(
+				resourcePrimKey, WorkflowConstants.STATUS_ANY);
+		}
+
+		if ((journalArticle == null) || journalArticle.isInTrash() ||
+			(journalArticle.getClassNameId() !=
+				JournalArticleConstants.CLASS_NAME_ID_DEFAULT)) {
+
+			return null;
+		}
+
+		return journalArticle;
+	}
+
+	private void _forEachJournalArticleResource(
+		CMSMigrationContext cmsMigrationContext,
+		UnsafeConsumer<Long, Exception> unsafeConsumer) {
+
+		for (JournalArticleResource journalArticleResource :
+				getJournalArticleResources(cmsMigrationContext)) {
+
+			cmsMigrationContext.sendStatus(
+				journalArticleResource.getArticleId());
+
+			try {
+				unsafeConsumer.accept(
+					journalArticleResource.getResourcePrimKey());
+			}
+			catch (Exception exception) {
+				cmsMigrationContext.getCMSMigrationReport(
+				).addError(
+					StringBundler.concat(
+						"Unable to migrate the web content ",
+						journalArticleResource.getArticleId(), ": ",
+						exception.getMessage())
+				);
+			}
+		}
 	}
 
 	private DDMFormValues _getDDMFormValues(JournalArticle journalArticle) {
@@ -467,6 +490,20 @@ public class JournalArticleMigrator {
 		}
 
 		return true;
+	}
+
+	private void _plan(
+			CMSMigrationContext cmsMigrationContext, long resourcePrimKey)
+		throws PortalException {
+
+		JournalArticle journalArticle = _fetchJournalArticle(resourcePrimKey);
+
+		if (journalArticle == null) {
+			return;
+		}
+
+		_objectDefinitionMigrator.planDDMStructureObjectDefinition(
+			cmsMigrationContext, journalArticle.getDDMStructure());
 	}
 
 	private void _putSmallImageValues(

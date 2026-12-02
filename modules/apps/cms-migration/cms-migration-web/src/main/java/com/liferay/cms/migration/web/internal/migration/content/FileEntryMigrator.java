@@ -33,6 +33,7 @@ import com.liferay.object.model.ObjectDefinition;
 import com.liferay.object.model.ObjectEntry;
 import com.liferay.object.model.ObjectField;
 import com.liferay.object.service.ObjectFieldLocalService;
+import com.liferay.petra.function.UnsafeConsumer;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.exception.PortalException;
@@ -237,8 +238,23 @@ public class FileEntryMigrator {
 		return objectEntry;
 	}
 
-	public void migrateAll(CMSMigrationContext cmsMigrationContext)
-		throws PortalException {
+	public void migrateAll(CMSMigrationContext cmsMigrationContext) {
+		_forEachDLFileEntry(
+			cmsMigrationContext,
+			dlFileEntry -> migrate(
+				cmsMigrationContext,
+				_dlAppLocalService.getFileEntry(dlFileEntry.getFileEntryId())));
+	}
+
+	public void planAll(CMSMigrationContext cmsMigrationContext) {
+		_forEachDLFileEntry(
+			cmsMigrationContext,
+			dlFileEntry -> _plan(cmsMigrationContext, dlFileEntry));
+	}
+
+	private void _forEachDLFileEntry(
+		CMSMigrationContext cmsMigrationContext,
+		UnsafeConsumer<DLFileEntry, Exception> unsafeConsumer) {
 
 		int count = getCount(cmsMigrationContext);
 
@@ -258,10 +274,7 @@ public class FileEntryMigrator {
 				cmsMigrationContext.sendStatus(dlFileEntry.getTitle());
 
 				try {
-					migrate(
-						cmsMigrationContext,
-						_dlAppLocalService.getFileEntry(
-							dlFileEntry.getFileEntryId()));
+					unsafeConsumer.accept(dlFileEntry);
 				}
 				catch (Exception exception) {
 					cmsMigrationContext.getCMSMigrationReport(
@@ -424,6 +437,24 @@ public class FileEntryMigrator {
 		);
 
 		return objectEntry;
+	}
+
+	private void _plan(
+			CMSMigrationContext cmsMigrationContext, DLFileEntry dlFileEntry)
+		throws PortalException {
+
+		if (Objects.equals(
+				dlFileEntry.getMimeType(),
+				ContentTypes.
+					APPLICATION_VND_LIFERAY_VIDEO_EXTERNAL_SHORTCUT_HTML)) {
+
+			return;
+		}
+
+		_objectDefinitionMigrator.planDLFileEntryTypeObjectDefinition(
+			cmsMigrationContext,
+			_dlFileEntryTypeLocalService.fetchDLFileEntryType(
+				dlFileEntry.getFileEntryTypeId()));
 	}
 
 	private static final int _BATCH_SIZE = 100;

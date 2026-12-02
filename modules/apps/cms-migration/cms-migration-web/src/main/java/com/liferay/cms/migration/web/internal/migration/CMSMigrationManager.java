@@ -117,6 +117,8 @@ public class CMSMigrationManager {
 		throws Exception {
 
 		if (cmsMigrationContext.isDryRun()) {
+			_plan(cmsMigrationContext);
+
 			return;
 		}
 
@@ -306,6 +308,26 @@ public class CMSMigrationManager {
 		}
 
 		_widgetTemplateMigrator.migrate(cmsMigrationContext);
+	}
+
+	private void _plan(CMSMigrationContext cmsMigrationContext) {
+		if (cmsMigrationContext.isMigrateFileEntries()) {
+			_sendPhase(
+				CMSMigrationConstants.PHASE_FILE_ENTRIES,
+				_fileEntryMigrator.getCount(cmsMigrationContext));
+
+			_fileEntryMigrator.planAll(cmsMigrationContext);
+		}
+
+		if (cmsMigrationContext.isMigrateJournalArticles()) {
+			_sendPhase(
+				CMSMigrationConstants.PHASE_JOURNAL_ARTICLES,
+				_journalArticleMigrator.getJournalArticleResources(
+					cmsMigrationContext
+				).size());
+
+			_journalArticleMigrator.planAll(cmsMigrationContext);
+		}
 	}
 
 	private void _rewriteContentLinks(CMSMigrationContext cmsMigrationContext) {
