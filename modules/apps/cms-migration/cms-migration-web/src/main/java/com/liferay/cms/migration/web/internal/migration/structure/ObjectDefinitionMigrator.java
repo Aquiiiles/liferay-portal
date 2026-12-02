@@ -69,6 +69,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -345,10 +346,17 @@ public class ObjectDefinitionMigrator {
 
 		String listTypeKey = String.valueOf(ddmStructure.getStructureId());
 
+		Map<ObjectField, List<ListTypeEntry>> listTypeEntriesMap =
+			new LinkedHashMap<>();
+
 		objectFields.addAll(
 			_getDDMFormObjectFields(
 				cmsMigrationContext, ddmFormFields,
-				Collections.singletonList(ddmStructure), listTypeKey));
+				Collections.singletonList(ddmStructure), listTypeEntriesMap,
+				listTypeKey));
+
+		_addListTypeDefinitions(
+			cmsMigrationContext, listTypeEntriesMap, listTypeKey);
 
 		Map<Locale, String> nameMap = ddmStructure.getNameMap();
 
@@ -431,12 +439,19 @@ public class ObjectDefinitionMigrator {
 				ddmStructures.add(ddmStructure);
 			}
 
+			Map<ObjectField, List<ListTypeEntry>> listTypeEntriesMap =
+				new LinkedHashMap<>();
+			String listTypeKey = "DLFileEntryType" + fileEntryTypeId;
+
 			objectFields.addAll(
 				_getDDMFormObjectFields(
 					cmsMigrationContext,
 					CMSMigrationDDMFormFieldUtil.getLeafDDMFormFields(
 						ddmFormFields),
-					ddmStructures, "DLFileEntryType" + fileEntryTypeId));
+					ddmStructures, listTypeEntriesMap, listTypeKey));
+
+			_addListTypeDefinitions(
+				cmsMigrationContext, listTypeEntriesMap, listTypeKey);
 		}
 
 		objectDefinition = _getOrAddObjectDefinition(
@@ -452,6 +467,28 @@ public class ObjectDefinitionMigrator {
 			DLFileEntry.class.getName(), fileEntryTypeId, objectDefinition);
 
 		return objectDefinition;
+	}
+
+	private void _addListTypeDefinitions(
+			CMSMigrationContext cmsMigrationContext,
+			Map<ObjectField, List<ListTypeEntry>> listTypeEntriesMap,
+			String listTypeKey)
+		throws PortalException {
+
+		for (Map.Entry<ObjectField, List<ListTypeEntry>> entry :
+				listTypeEntriesMap.entrySet()) {
+
+			ObjectField objectField = entry.getKey();
+
+			ListTypeDefinition listTypeDefinition = _getOrAddListTypeDefinition(
+				cmsMigrationContext,
+				_getListTypeDefinitionExternalReferenceCode(
+					listTypeKey, objectField.getName()),
+				objectField.getLabelMap(), entry.getValue());
+
+			objectField.setListTypeDefinitionId(
+				listTypeDefinition.getListTypeDefinitionId());
+		}
 	}
 
 	private void _addMissingObjectFields(
@@ -703,10 +740,10 @@ public class ObjectDefinitionMigrator {
 	}
 
 	private List<ObjectField> _getDDMFormObjectFields(
-			CMSMigrationContext cmsMigrationContext,
-			List<DDMFormField> ddmFormFields, List<DDMStructure> ddmStructures,
-			String listTypeKey)
-		throws PortalException {
+		CMSMigrationContext cmsMigrationContext,
+		List<DDMFormField> ddmFormFields, List<DDMStructure> ddmStructures,
+		Map<ObjectField, List<ListTypeEntry>> listTypeEntriesMap,
+		String listTypeKey) {
 
 		List<ObjectField> objectFields = new ArrayList<>();
 
@@ -759,13 +796,12 @@ public class ObjectDefinitionMigrator {
 				false);
 
 			if (CMSMigrationDDMFormFieldUtil.isOptionsField(ddmFormField)) {
-				ListTypeDefinition listTypeDefinition =
-					_getOrAddListTypeDefinition(
+				listTypeEntriesMap.put(
+					objectField,
+					_getListTypeEntries(
 						cmsMigrationContext, ddmFormField, ddmStructures,
-						labelMap, listTypeKey);
-
-				objectField.setListTypeDefinitionId(
-					listTypeDefinition.getListTypeDefinitionId());
+						_getListTypeDefinitionExternalReferenceCode(
+							listTypeKey, name)));
 			}
 
 			objectFields.add(objectField);
@@ -818,56 +854,17 @@ public class ObjectDefinitionMigrator {
 		).build();
 	}
 
-	private List<ObjectDefinitionSetting> _getObjectDefinitionSettings() {
-		return ListUtil.fromArray(
-			_createObjectDefinitionSetting(
-				ObjectDefinitionSettingConstants.NAME_ACCEPT_ALL_GROUPS,
-				Boolean.TRUE.toString()),
-			_createObjectDefinitionSetting(
-				ObjectDefinitionSettingConstants.NAME_DOMAIN, "space"));
-	}
+	private String _getListTypeDefinitionExternalReferenceCode(
+		String listTypeKey, String objectFieldName) {
 
-	private long _getObjectEntriesWithValueCount(ObjectField objectField)
-		throws PortalException {
-
-		ObjectDefinition objectDefinition =
-			_objectDefinitionLocalService.getObjectDefinition(
-				objectField.getObjectDefinitionId());
-
-		DynamicObjectDefinitionTable dynamicObjectDefinitionTable =
-			DynamicObjectDefinitionTableUtil.getDynamicObjectDefinitionTable(
-				Objects.equals(
-					objectField.getDBTableName(),
-					objectDefinition.getExtensionDBTableName()),
-				objectDefinition, _objectFieldLocalService);
-
-		Column<DynamicObjectDefinitionTable, ?> column =
-			dynamicObjectDefinitionTable.getColumn(
-				objectField.getDBColumnName());
-
-		return _objectEntryLocalService.dslQueryCount(
-			DSLQueryFactoryUtil.count(
-			).from(
-				dynamicObjectDefinitionTable
-			).where(
-				DSLFunctionFactoryUtil.castClobText(
-					(Expression<Clob>)column
-				).like(
-					"_%"
-				)
-			));
-	}
-
-	private ListTypeDefinition _getOrAddListTypeDefinition(
-			CMSMigrationContext cmsMigrationContext, DDMFormField ddmFormField,
-			List<DDMStructure> ddmStructures, Map<Locale, String> labelMap,
-			String listTypeKey)
-		throws PortalException {
-
-		String externalReferenceCode = StringBundler.concat(
+		return StringBundler.concat(
 			CMSMigrationConstants.EXTERNAL_REFERENCE_CODE_PREFIX_LIST_TYPE,
-			listTypeKey, StringPool.UNDERLINE,
-			CMSMigrationDDMFormFieldUtil.getObjectFieldName(ddmFormField));
+			listTypeKey, StringPool.UNDERLINE, objectFieldName);
+	}
+
+	private List<ListTypeEntry> _getListTypeEntries(
+		CMSMigrationContext cmsMigrationContext, DDMFormField ddmFormField,
+		List<DDMStructure> ddmStructures, String externalReferenceCode) {
 
 		List<ListTypeEntry> listTypeEntries = new ArrayList<>();
 
@@ -944,6 +941,55 @@ public class ObjectDefinitionMigrator {
 				}
 			}
 		}
+
+		return listTypeEntries;
+	}
+
+	private List<ObjectDefinitionSetting> _getObjectDefinitionSettings() {
+		return ListUtil.fromArray(
+			_createObjectDefinitionSetting(
+				ObjectDefinitionSettingConstants.NAME_ACCEPT_ALL_GROUPS,
+				Boolean.TRUE.toString()),
+			_createObjectDefinitionSetting(
+				ObjectDefinitionSettingConstants.NAME_DOMAIN, "space"));
+	}
+
+	private long _getObjectEntriesWithValueCount(ObjectField objectField)
+		throws PortalException {
+
+		ObjectDefinition objectDefinition =
+			_objectDefinitionLocalService.getObjectDefinition(
+				objectField.getObjectDefinitionId());
+
+		DynamicObjectDefinitionTable dynamicObjectDefinitionTable =
+			DynamicObjectDefinitionTableUtil.getDynamicObjectDefinitionTable(
+				Objects.equals(
+					objectField.getDBTableName(),
+					objectDefinition.getExtensionDBTableName()),
+				objectDefinition, _objectFieldLocalService);
+
+		Column<DynamicObjectDefinitionTable, ?> column =
+			dynamicObjectDefinitionTable.getColumn(
+				objectField.getDBColumnName());
+
+		return _objectEntryLocalService.dslQueryCount(
+			DSLQueryFactoryUtil.count(
+			).from(
+				dynamicObjectDefinitionTable
+			).where(
+				DSLFunctionFactoryUtil.castClobText(
+					(Expression<Clob>)column
+				).like(
+					"_%"
+				)
+			));
+	}
+
+	private ListTypeDefinition _getOrAddListTypeDefinition(
+			CMSMigrationContext cmsMigrationContext,
+			String externalReferenceCode, Map<Locale, String> labelMap,
+			List<ListTypeEntry> listTypeEntries)
+		throws PortalException {
 
 		ListTypeDefinition listTypeDefinition =
 			_listTypeDefinitionLocalService.
@@ -1041,9 +1087,16 @@ public class ObjectDefinitionMigrator {
 			String listTypeKey, ObjectDefinition objectDefinition)
 		throws PortalException {
 
+		Map<ObjectField, List<ListTypeEntry>> listTypeEntriesMap =
+			new LinkedHashMap<>();
+
 		List<ObjectField> objectFields = _getDDMFormObjectFields(
 			cmsMigrationContext, itemDDMFormFields,
-			Collections.singletonList(ddmStructure), listTypeKey);
+			Collections.singletonList(ddmStructure), listTypeEntriesMap,
+			listTypeKey);
+
+		_addListTypeDefinitions(
+			cmsMigrationContext, listTypeEntriesMap, listTypeKey);
 
 		String externalReferenceCode =
 			CMSMigrationDDMFormFieldUtil.
