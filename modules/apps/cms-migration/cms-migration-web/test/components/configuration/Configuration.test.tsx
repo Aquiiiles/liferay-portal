@@ -449,8 +449,16 @@ describe('Configuration', () => {
 		await checkAccessibility({bestPractices: true, context: container});
 	});
 
-	it('has no accessibility violations with the menu of a picker open', async () => {
+	it('has no accessibility violations with the menu of each picker open', async () => {
 		const {container} = renderConfiguration();
+
+		await userEvent.click(
+			screen.getByRole('combobox', {name: SOURCE_SITE})
+		);
+
+		await checkAccessibility({bestPractices: true, context: container});
+
+		await userEvent.keyboard('{Escape}');
 
 		await pick(TARGET_SPACE, 'cms-migration-create-new-space');
 		await userEvent.click(
