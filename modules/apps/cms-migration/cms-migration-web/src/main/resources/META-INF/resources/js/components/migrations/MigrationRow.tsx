@@ -13,6 +13,7 @@ import React from 'react';
 
 import {IMigration} from '../../types/Migration';
 import {downloadCSV} from '../../utils/downloadCSV';
+import MigrationCounts from './MigrationCounts';
 import MigrationMessages from './MigrationMessages';
 import MigrationProgress from './MigrationProgress';
 
@@ -98,15 +99,10 @@ function MigrationRow({migration, numberFormat}: IProps) {
 
 			{completed && (
 				<>
-					<ul className="c-gapx-5 cms-migration-counts list-unstyled mt-2">
-						{counts.map(({label, value}) => (
-							<li key={label}>
-								<strong>{numberFormat.format(value)}</strong>
-
-								{` ${label}`}
-							</li>
-						))}
-					</ul>
+					<MigrationCounts
+						counts={counts}
+						numberFormat={numberFormat}
+					/>
 
 					{successful && (
 						<ClayAlert
