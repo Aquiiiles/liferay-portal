@@ -8,13 +8,13 @@ import ClayButton from '@clayui/button';
 import ClayIcon from '@clayui/icon';
 import ClayLabel from '@clayui/label';
 import ClayLayout from '@clayui/layout';
-import ClayProgressBar from '@clayui/progress-bar';
 import {sub} from 'frontend-js-web';
 import React from 'react';
 
 import {IMigration} from '../../types/Migration';
 import {downloadCSV} from '../../utils/downloadCSV';
 import MigrationMessages from './MigrationMessages';
+import MigrationProgress from './MigrationProgress';
 
 interface IProps {
 	migration: IMigration;
@@ -89,17 +89,11 @@ function MigrationRow({migration, numberFormat}: IProps) {
 			</ClayLayout.ContentRow>
 
 			{inProgress && (
-				<>
-					<div className="mt-2">
-						{phaseLabel}
-
-						{itemTitle && (
-							<span className="text-secondary"> {itemTitle}</span>
-						)}
-					</div>
-
-					<ClayProgressBar value={progress} />
-				</>
+				<MigrationProgress
+					itemTitle={itemTitle}
+					phaseLabel={phaseLabel}
+					progress={progress}
+				/>
 			)}
 
 			{completed && (
