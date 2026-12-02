@@ -87,22 +87,10 @@ public class JournalArticleTagRewriter {
 				_VARIABLE_NAME, StringPool.OPEN_BRACKET, ddmTemplateKey,
 				StringPool.CLOSE_BRACKET);
 
-			StringBundler tagSB = new StringBundler(11);
-
-			tagSB.append("<#if (");
-			tagSB.append(templateEntryId);
-			tagSB.append(")??><@liferay_info[\"info-list-basic-list\"] ");
-			tagSB.append("infoListObjects=[");
-			tagSB.append(entry);
-			tagSB.append("] itemRendererKey=\"com.liferay.template.internal.");
-			tagSB.append("info.item.renderer.");
-			tagSB.append("TemplateInfoItemTemplatedRenderer\" listStyleKey=");
-			tagSB.append("\"unstyled\" templateKey=");
-			tagSB.append(templateEntryId);
-			tagSB.append(" /></#if>");
-
 			matcher.appendReplacement(
-				sb, Matcher.quoteReplacement(tagSB.toString()));
+				sb,
+				Matcher.quoteReplacement(
+					String.valueOf(_getTagSB(entry, templateEntryId))));
 
 			result._rewritten = true;
 		}
@@ -140,36 +128,9 @@ public class JournalArticleTagRewriter {
 				entry.getValue());
 		}
 
-		StringBundler sb = new StringBundler();
-
-		sb.append(StringPool.OPEN_CURLY_BRACE);
-
-		for (Map.Entry<String, Long> entry :
-				sortedTemplateEntryIds.entrySet()) {
-
-			String key = entry.getKey();
-
-			if (key.startsWith(KEY_PREFIX_TEMPLATE_NAME) &&
-				!script.contains(StringPool.QUOTE + key + StringPool.QUOTE)) {
-
-				continue;
-			}
-
-			if (sb.index() > 1) {
-				sb.append(StringPool.COMMA_AND_SPACE);
-			}
-
-			sb.append(StringPool.QUOTE);
-			sb.append(entry.getKey());
-			sb.append("\": \"");
-			sb.append(entry.getValue());
-			sb.append(StringPool.QUOTE);
-		}
-
-		sb.append(StringPool.CLOSE_CURLY_BRACE);
-
 		return StringBundler.concat(
-			script.substring(0, matcher.start(1)), sb,
+			script.substring(0, matcher.start(1)),
+			_getTemplateEntryIdsSB(script, sortedTemplateEntryIds),
 			script.substring(matcher.end(1)));
 	}
 
@@ -287,6 +248,55 @@ public class JournalArticleTagRewriter {
 		}
 
 		return starts;
+	}
+
+	private StringBundler _getTagSB(String entry, String templateEntryId) {
+		StringBundler sb = new StringBundler(10);
+
+		sb.append("<#if (");
+		sb.append(templateEntryId);
+		sb.append(")??><@liferay_info[\"info-list-basic-list\"] ");
+		sb.append("infoListObjects=[");
+		sb.append(entry);
+		sb.append("] itemRendererKey=\"com.liferay.template.internal.info.");
+		sb.append("item.renderer.TemplateInfoItemTemplatedRenderer\" ");
+		sb.append("listStyleKey=\"unstyled\" templateKey=");
+		sb.append(templateEntryId);
+		sb.append(" /></#if>");
+
+		return sb;
+	}
+
+	private StringBundler _getTemplateEntryIdsSB(
+		String script, Map<String, Long> templateEntryIds) {
+
+		StringBundler sb = new StringBundler();
+
+		sb.append(StringPool.OPEN_CURLY_BRACE);
+
+		for (Map.Entry<String, Long> entry : templateEntryIds.entrySet()) {
+			String key = entry.getKey();
+
+			if (key.startsWith(KEY_PREFIX_TEMPLATE_NAME) &&
+				!script.contains(StringPool.QUOTE + key + StringPool.QUOTE)) {
+
+				continue;
+			}
+
+			if (sb.index() > 1) {
+				sb.append(StringPool.COMMA_AND_SPACE);
+			}
+
+			sb.append(StringPool.QUOTE);
+			sb.append(entry.getKey());
+			sb.append("\": \"");
+			sb.append(entry.getValue());
+			sb.append(StringPool.QUOTE);
+		}
+
+		sb.append(StringPool.CLOSE_CURLY_BRACE);
+
+		return sb;
 	}
 
 	private String _removeUnusedAssignment(
