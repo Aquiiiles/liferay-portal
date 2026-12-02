@@ -10,6 +10,7 @@ import com.liferay.cms.migration.web.internal.migration.CMSMigrationContext;
 import com.liferay.cms.migration.web.internal.migration.CMSMigrationReport;
 import com.liferay.cms.migration.web.internal.migration.entry.LocalizedValuesUtil;
 import com.liferay.cms.migration.web.internal.migration.reference.InfoItemReferenceMapper;
+import com.liferay.cms.migration.web.internal.migration.reference.JournalArticleTagRewriter;
 import com.liferay.cms.migration.web.internal.migration.reference.JournalTemplateScriptRewriter;
 import com.liferay.cms.migration.web.internal.migration.reference.RepeatableGroup;
 import com.liferay.dynamic.data.mapping.constants.DDMTemplateConstants;
@@ -37,6 +38,7 @@ import com.liferay.template.service.TemplateEntryLocalService;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -75,6 +77,8 @@ public class JournalTemplateMigrator {
 
 			migrate(cmsMigrationContext, ddmStructure);
 		}
+
+		updateTemplateEntryIds(cmsMigrationContext);
 	}
 
 	/**
@@ -153,6 +157,43 @@ public class JournalTemplateMigrator {
 						"Unable to migrate the information template ",
 						templateEntry.getTemplateEntryId(), ": ",
 						exception.getMessage())
+				);
+			}
+		}
+	}
+
+	public void updateTemplateEntryIds(
+		CMSMigrationContext cmsMigrationContext) {
+
+		for (Map.Entry<Long, String> entry : _scripts.entrySet()) {
+			try {
+				DDMTemplate ddmTemplate =
+					_ddmTemplateLocalService.getDDMTemplate(entry.getKey());
+
+				String script = _journalArticleTagRewriter.setTemplateEntryIds(
+					cmsMigrationContext.getDefaultTemplateEntryIds(),
+					entry.getValue(),
+					cmsMigrationContext.getTemplateEntryIds());
+
+				if (script.equals(ddmTemplate.getScript())) {
+					continue;
+				}
+
+				_ddmTemplateLocalService.updateTemplate(
+					cmsMigrationContext.getUserId(),
+					ddmTemplate.getTemplateId(), ddmTemplate.getClassPK(),
+					ddmTemplate.getNameMap(), ddmTemplate.getDescriptionMap(),
+					ddmTemplate.getType(), ddmTemplate.getMode(),
+					ddmTemplate.getLanguage(), script,
+					ddmTemplate.isCacheable(),
+					cmsMigrationContext.getServiceContext());
+			}
+			catch (PortalException portalException) {
+				cmsMigrationContext.getCMSMigrationReport(
+				).addError(
+					StringBundler.concat(
+						"Unable to update the template ", entry.getKey(), ": ",
+						portalException.getMessage())
 				);
 			}
 		}
@@ -344,15 +385,26 @@ public class JournalTemplateMigrator {
 			return;
 		}
 
+		String script = _getScript(
+			cmsMigrationContext, ddmStructure, ddmTemplate, objectDefinition);
+
+		String newScript = _journalArticleTagRewriter.setTemplateEntryIds(
+			cmsMigrationContext.getDefaultTemplateEntryIds(), script,
+			cmsMigrationContext.getTemplateEntryIds());
+
 		TemplateEntry templateEntry = _addOrUpdateTemplateEntry(
 			cmsMigrationContext, ddmTemplate,
 			CMSMigrationConstants.EXTERNAL_REFERENCE_CODE_PREFIX_DDM_TEMPLATE +
 				ddmTemplate.getTemplateId(),
-			objectDefinition,
-			_getScript(
-				cmsMigrationContext, ddmStructure, ddmTemplate,
-				objectDefinition));
+			objectDefinition, newScript);
 
+		if (!script.equals(newScript)) {
+			_scripts.put(templateEntry.getDDMTemplateId(), script);
+		}
+
+		cmsMigrationContext.addDefaultTemplateEntryId(
+			objectDefinition.getObjectDefinitionId(),
+			templateEntry.getTemplateEntryId());
 		cmsMigrationContext.addTemplateEntryId(
 			ddmStructure.getStructureId(), ddmTemplate.getTemplateKey(),
 			templateEntry.getTemplateEntryId());
@@ -458,9 +510,12 @@ public class JournalTemplateMigrator {
 
 	private final DDMTemplateLocalService _ddmTemplateLocalService;
 	private final InfoItemReferenceMapper _infoItemReferenceMapper;
+	private final JournalArticleTagRewriter _journalArticleTagRewriter =
+		new JournalArticleTagRewriter();
 	private final JournalTemplateScriptRewriter _journalTemplateScriptRewriter;
 	private final ObjectDefinitionLocalService _objectDefinitionLocalService;
 	private final Portal _portal;
+	private final Map<Long, String> _scripts = new LinkedHashMap<>();
 	private final TemplateEntryLocalService _templateEntryLocalService;
 
 }

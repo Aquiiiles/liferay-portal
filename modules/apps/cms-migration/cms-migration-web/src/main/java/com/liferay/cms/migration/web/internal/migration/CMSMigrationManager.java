@@ -272,6 +272,8 @@ public class CMSMigrationManager {
 		Group sourceGroup = cmsMigrationContext.getSourceGroup();
 
 		if (!sourceGroup.isCompany()) {
+			_journalTemplateMigrator.updateTemplateEntryIds(
+				cmsMigrationContext);
 			_widgetTemplateMigrator.migrate(cmsMigrationContext);
 
 			return;
@@ -301,6 +303,7 @@ public class CMSMigrationManager {
 			cmsMigrationContext.setRewriteGroup(sourceGroup);
 		}
 
+		_journalTemplateMigrator.updateTemplateEntryIds(cmsMigrationContext);
 		_widgetTemplateMigrator.migrate(cmsMigrationContext);
 	}
 

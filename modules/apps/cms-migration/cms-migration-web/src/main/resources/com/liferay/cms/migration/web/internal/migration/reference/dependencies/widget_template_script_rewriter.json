@@ -126,7 +126,8 @@
 			"unsupportedReferences": [
 				"JournalArticleLocalService",
 				"JournalArticleService",
-				"com.liferay.journal.model.JournalArticle"
+				"com.liferay.journal.model.JournalArticle",
+				"liferay_journal"
 			]
 		}
 	},

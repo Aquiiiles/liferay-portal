@@ -390,7 +390,7 @@ public class CMSMigrationBackgroundTaskExecutor
 
 		WidgetTemplateMigrator widgetTemplateMigrator =
 			new WidgetTemplateMigrator(
-				_ddmTemplateLocalService, _portal,
+				_ddmTemplateLocalService, _groupLocalService, _portal,
 				_portletPreferencesLocalService,
 				_portletPreferenceValueLocalService, _saxReader,
 				new WidgetTemplateScriptRewriter(_jsonFactory));

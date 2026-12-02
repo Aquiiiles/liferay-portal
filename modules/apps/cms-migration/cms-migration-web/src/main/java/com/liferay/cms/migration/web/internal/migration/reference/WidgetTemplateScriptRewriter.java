@@ -84,6 +84,15 @@ public class WidgetTemplateScriptRewriter {
 
 		script = _renameVariables(script);
 
+		JournalArticleTagRewriter.Result journalArticleTagRewriterResult =
+			_journalArticleTagRewriter.rewrite(false, script);
+
+		script = journalArticleTagRewriterResult.getScript();
+
+		if (journalArticleTagRewriterResult.isDefaultTemplate()) {
+			result._changedMethodNames.add("getDDMTemplateKey");
+		}
+
 		Set<String> expressions = _getExpressions(script);
 
 		JSONObject relatedModelsJSONObject = jsonObject.getJSONObject(
@@ -623,6 +632,8 @@ public class WidgetTemplateScriptRewriter {
 		"(\\w+)\\s*=\\s*[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*(?:\\(\\))?)*" +
 			"\\.getAssetObject\\(\\)");
 
+	private final JournalArticleTagRewriter _journalArticleTagRewriter =
+		new JournalArticleTagRewriter();
 	private final JSONObject _modelsJSONObject;
 	private final Set<String> _objectDefinitionMethodNames =
 		new LinkedHashSet<>();

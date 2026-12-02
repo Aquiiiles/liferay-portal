@@ -209,6 +209,33 @@ public class WidgetTemplateScriptRewriterTest {
 	}
 
 	@Test
+	public void testRewriteWithJournalArticleTag() {
+		WidgetTemplateScriptRewriter.Result result =
+			_widgetTemplateScriptRewriter.rewrite(
+				JournalArticle.class.getName(),
+				StringBundler.concat(
+					"<#list entries as curEntry><#assign assetRenderer=",
+					"curEntry.getAssetRenderer() journalArticle=",
+					"assetRenderer.getAssetObject() />",
+					"<@liferay_journal[\"journal-article\"] articleId=",
+					"journalArticle.getArticleId() ddmTemplateKey=templateKey ",
+					"groupId=journalArticle.getGroupId() /></#list>"));
+
+		Assert.assertEquals(
+			Collections.emptySet(), result.getChangedMethodNames());
+		Assert.assertEquals(
+			Collections.emptySet(), result.getUnsupportedMethodNames());
+		Assert.assertEquals(
+			Collections.emptySet(), result.getUnsupportedReferences());
+
+		String script = result.getScript();
+
+		Assert.assertTrue(
+			script, script.contains("infoListObjects=[objectEntry]"));
+		Assert.assertFalse(script, script.contains("liferay_journal"));
+	}
+
+	@Test
 	public void testRewriteWithServiceLocatorAndRemainingCall() {
 		String serviceScript = StringBundler.concat(
 			"<#assign journalArticleLocalService = ",

@@ -20,6 +20,7 @@ import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.repository.model.FileEntry;
 import com.liferay.portal.kernel.service.ServiceContext;
+import com.liferay.portal.kernel.util.StringUtil;
 
 import java.util.Collection;
 import java.util.HashMap;
@@ -74,6 +75,13 @@ public class CMSMigrationContext {
 
 	public void addDDMStructure(DDMStructure ddmStructure) {
 		_ddmStructures.putIfAbsent(ddmStructure.getStructureId(), ddmStructure);
+	}
+
+	public void addDefaultTemplateEntryId(
+		long objectDefinitionId, long templateEntryId) {
+
+		_defaultTemplateEntryIds.putIfAbsent(
+			objectDefinitionId, templateEntryId);
 	}
 
 	public void addFolderId(
@@ -179,6 +187,10 @@ public class CMSMigrationContext {
 
 	public Collection<DDMStructure> getDDMStructures() {
 		return _ddmStructures.values();
+	}
+
+	public Map<Long, Long> getDefaultTemplateEntryIds() {
+		return _defaultTemplateEntryIds;
 	}
 
 	public DepotEntry getDepotEntry() {
@@ -289,6 +301,18 @@ public class CMSMigrationContext {
 			_getKey(ddmTemplateKey, ddmStructureId), 0L);
 	}
 
+	public Map<String, Long> getTemplateEntryIds() {
+		Map<String, Long> templateEntryIds = new HashMap<>();
+
+		for (Map.Entry<String, Long> entry : _templateEntryIds.entrySet()) {
+			templateEntryIds.put(
+				StringUtil.extractFirst(entry.getKey(), StringPool.POUND),
+				entry.getValue());
+		}
+
+		return templateEntryIds;
+	}
+
 	public String[] getTitleObjectFieldNames() {
 		return _titleObjectFieldNames;
 	}
@@ -357,6 +381,7 @@ public class CMSMigrationContext {
 	private final CMSMigrationReport _cmsMigrationReport;
 	private final Map<Long, DDMStructure> _ddmStructures =
 		new LinkedHashMap<>();
+	private final Map<Long, Long> _defaultTemplateEntryIds = new HashMap<>();
 	private final DepotEntry _depotEntry;
 	private final Group _depotGroup;
 	private UnsafeFunction<FileEntry, ObjectEntry, PortalException>

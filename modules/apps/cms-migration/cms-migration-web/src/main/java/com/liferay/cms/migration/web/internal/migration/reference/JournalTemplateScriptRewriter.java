@@ -154,10 +154,20 @@ public class JournalTemplateScriptRewriter {
 
 		script = _replaceTokens(literalTokens, script);
 
-		result._script = StringBundler.concat(
-			_getAssignments(
-				literalTokens.get("article_group_id"), script, templatesPath),
-			repeatableGroupAssignmentsSB, script);
+		JournalArticleTagRewriter.Result journalArticleTagRewriterResult =
+			_journalArticleTagRewriter.rewrite(
+				true,
+				StringBundler.concat(
+					_getAssignments(
+						literalTokens.get("article_group_id"), script,
+						templatesPath),
+					repeatableGroupAssignmentsSB, script));
+
+		if (journalArticleTagRewriterResult.isDefaultTemplate()) {
+			result._changedVariableNames.add("getDDMTemplateKey");
+		}
+
+		result._script = journalArticleTagRewriterResult.getScript();
 
 		return result;
 	}
@@ -434,11 +444,6 @@ public class JournalTemplateScriptRewriter {
 		return sb.toString();
 	}
 
-	/**
-	 * Returns the expression that reads a field of a repeatable group item.
-	 * The item is the object entry that the REST API returns, so its fields
-	 * are plain values instead of template nodes.
-	 */
 	private String _getItemDataExpression(
 		String alias, DDMFormField ddmFormField) {
 
@@ -797,6 +802,8 @@ public class JournalTemplateScriptRewriter {
 		"[A-Za-z_]\\w*");
 
 	private final Set<String> _changedReservedVariableNames;
+	private final JournalArticleTagRewriter _journalArticleTagRewriter =
+		new JournalArticleTagRewriter();
 	private final JSONObject _reservedVariablesJSONObject;
 	private final JSONObject _tokensJSONObject;
 	private final Set<String> _unsupportedReferences;
