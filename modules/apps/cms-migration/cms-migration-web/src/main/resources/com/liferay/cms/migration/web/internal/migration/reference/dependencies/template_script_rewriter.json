@@ -132,6 +132,18 @@
 		}
 	},
 	"services": {
+		"com.liferay.asset.kernel.service.AssetEntryLocalService": {
+			"replacements": [
+				{
+					"from": "fetchEntry(\"com.liferay.journal.model.JournalArticle\", [$ARGUMENT$])",
+					"to": "[$SERVICE$].fetchEntry([$OBJECT_DEFINITION_CLASS_NAME$], [$ARGUMENT$])"
+				},
+				{
+					"from": "getEntry(\"com.liferay.journal.model.JournalArticle\", [$ARGUMENT$])",
+					"to": "[$SERVICE$].getEntry([$OBJECT_DEFINITION_CLASS_NAME$], [$ARGUMENT$])"
+				}
+			]
+		},
 		"com.liferay.journal.service.JournalArticleLocalService": {
 			"replacements": [
 				{
@@ -149,6 +161,14 @@
 				{
 					"from": "getLatestArticle([$ASSET_ENTRY$].getClassPK())",
 					"to": "[$ASSET_ENTRY$].getAssetRenderer().getAssetObject()"
+				}
+			]
+		},
+		"com.liferay.journal.service.JournalArticleResourceLocalService": {
+			"replacements": [
+				{
+					"from": "getArticleResourcePrimKey([$ANY$], [$ARGUMENT$])",
+					"to": "getterUtil.getLong([$ARGUMENT$])"
 				}
 			]
 		}

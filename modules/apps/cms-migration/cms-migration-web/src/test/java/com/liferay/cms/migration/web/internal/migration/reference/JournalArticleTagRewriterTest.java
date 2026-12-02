@@ -30,7 +30,6 @@ public class JournalArticleTagRewriterTest {
 	public void testRewrite() {
 		JournalArticleTagRewriter.Result result =
 			_journalArticleTagRewriter.rewrite(
-				false,
 				StringBundler.concat(
 					"<div><@liferay_journal[\"journal-article\"] ",
 					"articleId=objectEntry.getArticleId()\n\tddmTemplateKey=",
@@ -61,7 +60,6 @@ public class JournalArticleTagRewriterTest {
 	public void testRewriteWhenDDMTemplateKeyIsLookedUpByName() {
 		JournalArticleTagRewriter.Result result =
 			_journalArticleTagRewriter.rewrite(
-				false,
 				StringBundler.concat(
 					"<#assign ddmTemplateLocalService=serviceLocator.",
 					"findService(\"com.liferay.dynamic.data.mapping.service.",
@@ -110,21 +108,21 @@ public class JournalArticleTagRewriterTest {
 			"<@liferay_journal[\"journal-article\"] articleId=\"1\" />";
 
 		JournalArticleTagRewriter.Result result =
-			_journalArticleTagRewriter.rewrite(false, script);
+			_journalArticleTagRewriter.rewrite(script);
 
 		Assert.assertFalse(result.isRewritten());
 		Assert.assertEquals(script, result.getScript());
 	}
 
 	@Test
-	public void testRewriteWhenKeepingJournalArticles() {
-		String tag = StringBundler.concat(
-			"<@liferay_journal[\"journal-article\"] articleId = ",
-			"article.getArticleId() ddmTemplateKey = ",
-			"article.getDDMTemplateKey() groupId = article.getGroupId() />");
-
+	public void testRewriteWhenDDMTemplateKeyIsRead() {
 		JournalArticleTagRewriter.Result result =
-			_journalArticleTagRewriter.rewrite(true, tag);
+			_journalArticleTagRewriter.rewrite(
+				StringBundler.concat(
+					"<@liferay_journal[\"journal-article\"] articleId = ",
+					"article.getArticleId() ddmTemplateKey = ",
+					"article.getDDMTemplateKey() groupId = ",
+					"article.getGroupId() />"));
 
 		Assert.assertTrue(result.isDefaultTemplate());
 
@@ -134,10 +132,9 @@ public class JournalArticleTagRewriterTest {
 
 		Assert.assertEquals(
 			StringBundler.concat(
-				"<#assign cmsMigrationTemplateEntryIds = {} />\n<#if ",
-				"(article.getArticleId)??>", tag, "<#elseif (", templateEntryId,
-				")??>", _TAG, "infoListObjects=[article] ", _ATTRIBUTES,
-				"templateKey=", templateEntryId, " /></#if>"),
+				"<#assign cmsMigrationTemplateEntryIds = {} />\n<#if (",
+				templateEntryId, ")??>", _TAG, "infoListObjects=[article] ",
+				_ATTRIBUTES, "templateKey=", templateEntryId, " /></#if>"),
 			_journalArticleTagRewriter.setTemplateEntryIds(
 				Collections.emptyMap(), result.getScript(),
 				Collections.emptyMap()));

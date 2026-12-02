@@ -18,9 +18,7 @@ import com.liferay.portal.kernel.util.StringUtil;
 
 import java.lang.reflect.Method;
 
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
-import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -36,10 +34,11 @@ public class WidgetTemplateScriptRewriter {
 		JSONObject jsonObject = jsonFactory.createJSONObject(
 			StringUtil.read(
 				WidgetTemplateScriptRewriter.class,
-				"dependencies/widget_template_script_rewriter.json"));
+				"dependencies/template_script_rewriter.json"));
 
 		_modelsJSONObject = jsonObject.getJSONObject("models");
-		_servicesJSONObject = jsonObject.getJSONObject("services");
+
+		_serviceCallRewriter = new ServiceCallRewriter(jsonFactory);
 
 		for (Method method : ObjectDefinition.class.getMethods()) {
 			_objectDefinitionMethodNames.add(method.getName());
@@ -63,7 +62,7 @@ public class WidgetTemplateScriptRewriter {
 
 		String originalScript = script;
 
-		script = _replaceServiceCalls(result, script);
+		script = _serviceCallRewriter.rewrite(null, script);
 
 		JSONArray replacementsJSONArray = jsonObject.getJSONArray(
 			"replacements");
@@ -85,7 +84,7 @@ public class WidgetTemplateScriptRewriter {
 		script = _renameVariables(script);
 
 		JournalArticleTagRewriter.Result journalArticleTagRewriterResult =
-			_journalArticleTagRewriter.rewrite(false, script);
+			_journalArticleTagRewriter.rewrite(script);
 
 		script = journalArticleTagRewriterResult.getScript();
 
@@ -129,7 +128,13 @@ public class WidgetTemplateScriptRewriter {
 			}
 		}
 
-		script = _removeServiceVariables(originalScript, script);
+		script = _serviceCallRewriter.removeUnusedServiceVariables(
+			originalScript, script);
+
+		result._customServiceClassNames.addAll(
+			_serviceCallRewriter.getCustomServiceClassNames(script));
+		result._unsupportedServiceCalls.addAll(
+			_serviceCallRewriter.getUnsupportedServiceCalls(script));
 
 		for (String unsupportedReference :
 				JSONUtil.toStringList(
@@ -151,6 +156,10 @@ public class WidgetTemplateScriptRewriter {
 			return _changedMethodNames;
 		}
 
+		public Set<String> getCustomServiceClassNames() {
+			return _customServiceClassNames;
+		}
+
 		public String getScript() {
 			return _script;
 		}
@@ -168,6 +177,8 @@ public class WidgetTemplateScriptRewriter {
 		}
 
 		private final Set<String> _changedMethodNames = new LinkedHashSet<>();
+		private final Set<String> _customServiceClassNames =
+			new LinkedHashSet<>();
 		private String _script;
 		private final Set<String> _unsupportedMethodNames =
 			new LinkedHashSet<>();
@@ -272,49 +283,6 @@ public class WidgetTemplateScriptRewriter {
 		Matcher matcher = pattern.matcher(script);
 
 		return matcher.find();
-	}
-
-	private String _removeServiceVariables(
-		String originalScript, String script) {
-
-		Set<String> serviceVariableNames = new LinkedHashSet<>();
-
-		Matcher matcher = _serviceVariablePattern.matcher(originalScript);
-
-		while (matcher.find()) {
-			if (matcher.group(1) != null) {
-				serviceVariableNames.add(matcher.group(1));
-			}
-		}
-
-		for (String serviceVariableName : serviceVariableNames) {
-			Pattern pattern = Pattern.compile(
-				StringBundler.concat(
-					_BOUNDARY, Pattern.quote(serviceVariableName),
-					"\\s*=\\s*(?:serviceLocator\\.findService\\(\\s*(?:",
-					"\"[^\"]*\"|'[^']*')\\s*\\)|staticUtil\\[\\s*(?:",
-					"\"[^\"]*\"|'[^']*')\\s*\\])\\s*"));
-
-			matcher = pattern.matcher(originalScript);
-
-			if (!_hasVariable(matcher.replaceAll(""), serviceVariableName)) {
-				continue;
-			}
-
-			matcher = pattern.matcher(script);
-
-			String newScript = matcher.replaceAll("");
-
-			if (_hasVariable(newScript, serviceVariableName)) {
-				continue;
-			}
-
-			script = newScript;
-		}
-
-		matcher = _emptyAssignmentPattern.matcher(script);
-
-		return matcher.replaceAll("");
 	}
 
 	private String _renameExpressionVariable(
@@ -522,112 +490,14 @@ public class WidgetTemplateScriptRewriter {
 		return script;
 	}
 
-	private String _replaceServiceCalls(Result result, String script) {
-		Map<String, Set<String>> serviceVariableNames = new LinkedHashMap<>();
-
-		Matcher matcher = _serviceVariablePattern.matcher(script);
-
-		while (matcher.find()) {
-			String className = matcher.group(2);
-
-			if (className == null) {
-				className = matcher.group(3);
-			}
-
-			serviceVariableNames.computeIfAbsent(
-				className, key -> new LinkedHashSet<>());
-
-			if (matcher.group(1) != null) {
-				Set<String> variableNames = serviceVariableNames.get(className);
-
-				variableNames.add(matcher.group(1));
-			}
-		}
-
-		for (Map.Entry<String, Set<String>> entry :
-				serviceVariableNames.entrySet()) {
-
-			String className = entry.getKey();
-
-			JSONObject jsonObject = _servicesJSONObject.getJSONObject(
-				className);
-
-			if (jsonObject == null) {
-				continue;
-			}
-
-			StringBundler sb = new StringBundler();
-
-			sb.append(_BOUNDARY);
-			sb.append("(?:");
-
-			for (String variableName : entry.getValue()) {
-				sb.append(Pattern.quote(variableName));
-				sb.append(StringPool.PIPE);
-			}
-
-			sb.append("serviceLocator\\.findService\\(\\s*[\"']");
-			sb.append(Pattern.quote(className));
-			sb.append("[\"']\\s*\\)|staticUtil\\[\\s*[\"']");
-			sb.append(Pattern.quote(className + "Util"));
-			sb.append("[\"']\\s*\\])\\.");
-
-			String serviceRegex = sb.toString();
-
-			JSONArray replacementsJSONArray = jsonObject.getJSONArray(
-				"replacements");
-
-			for (int i = 0; i < replacementsJSONArray.length(); i++) {
-				JSONObject replacementJSONObject =
-					replacementsJSONArray.getJSONObject(i);
-
-				String regex = StringUtil.replace(
-					Pattern.quote(replacementJSONObject.getString("from")),
-					_PLACEHOLDER_ASSET_ENTRY, "\\E(\\w+)\\Q");
-
-				script = script.replaceAll(
-					serviceRegex + regex,
-					StringUtil.replace(
-						Matcher.quoteReplacement(
-							replacementJSONObject.getString("to")),
-						Matcher.quoteReplacement(_PLACEHOLDER_ASSET_ENTRY),
-						"$1"));
-			}
-
-			Pattern pattern = Pattern.compile(serviceRegex + "(\\w+)\\(");
-
-			matcher = pattern.matcher(script);
-
-			while (matcher.find()) {
-				result._unsupportedServiceCalls.add(
-					StringBundler.concat(
-						StringUtil.extractLast(className, CharPool.PERIOD),
-						StringPool.PERIOD, matcher.group(1)));
-			}
-		}
-
-		return script;
-	}
-
 	private static final String _BOUNDARY = "(?<![\\w.])";
 
 	private static final String _BOUNDARY_VARIABLE = "(?<![\\w.?])";
-
-	private static final String _PLACEHOLDER_ASSET_ENTRY = "[$ASSET_ENTRY$]";
 
 	private static final String _PLACEHOLDER_ENTRY = "[$ENTRY$]";
 
 	private static final Pattern _assetObjectPattern = Pattern.compile(
 		"[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*(?:\\(\\))?)*\\.getAssetObject\\(\\)");
-	private static final Pattern _emptyAssignmentPattern = Pattern.compile(
-		"(?m)^[ \\t]*<#(?:assign|global|local)\\s*/?>[ \\t]*\\r?\\n|" +
-			"<#(?:assign|global|local)\\s*/?>");
-	private static final Pattern _serviceVariablePattern = Pattern.compile(
-		StringBundler.concat(
-			_BOUNDARY,
-			"(?:(\\w+)\\s*=\\s*)?(?:serviceLocator\\.findService\\(\\s*[\"']",
-			"([^\"']*)[\"']\\s*\\)|staticUtil\\[\\s*[\"']([^\"']*)Util",
-			"[\"']\\s*\\])"));
 	private static final Pattern _variablePattern = Pattern.compile(
 		"(\\w+)\\s*=\\s*[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*(?:\\(\\))?)*" +
 			"\\.getAssetObject\\(\\)");
@@ -638,6 +508,6 @@ public class WidgetTemplateScriptRewriter {
 	private final Set<String> _objectDefinitionMethodNames =
 		new LinkedHashSet<>();
 	private final Set<String> _objectEntryMethodNames = new LinkedHashSet<>();
-	private final JSONObject _servicesJSONObject;
+	private final ServiceCallRewriter _serviceCallRewriter;
 
 }

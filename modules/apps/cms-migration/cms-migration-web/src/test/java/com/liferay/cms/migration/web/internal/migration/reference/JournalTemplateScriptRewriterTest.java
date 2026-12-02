@@ -72,7 +72,8 @@ public class JournalTemplateScriptRewriterTest {
 				).put(
 					"ddm_template_key", "KEY"
 				).build(),
-				1, (ddmFormField, objectDefinitionId) -> null,
+				"com.liferay.object.model.ObjectDefinition#C_Test", 1,
+				(ddmFormField, objectDefinitionId) -> null,
 				StringBundler.concat(
 					"<h1 id=\"${randomNamespace}\">${Title.getData()}</h1>",
 					"${Body.data}${Day.getData()}${Group.Inner.getData()}",
@@ -104,14 +105,12 @@ public class JournalTemplateScriptRewriterTest {
 			HashMapBuilder.put(
 				"article_group_id", "123"
 			).build(),
-			1, (ddmFormField, objectDefinitionId) -> null,
+			"com.liferay.object.model.ObjectDefinition#C_Test", 1,
+			(ddmFormField, objectDefinitionId) -> null,
 			StringBundler.concat(
 				"<#list Items.getSiblings() as cur>${cur.getData()}</#list>",
 				"${journalContent.getContent(groupId, \"1\", \"\", \"\")}",
-				"${.vars[\"reserved-article-version\"].data}",
-				"<#assign assetEntryLocalService = serviceLocator.findService(",
-				"\"com.liferay.asset.kernel.service.AssetEntryLocalService\") ",
-				"/>"),
+				"${.vars[\"reserved-article-version\"].data}"),
 			templatesPath);
 
 		Assert.assertEquals(
@@ -119,15 +118,11 @@ public class JournalTemplateScriptRewriterTest {
 				"<#assign groupId = 123 />\n",
 				"<#list Items.getSiblings() as cur>${cur.getData()}</#list>",
 				"${journalContent.getContent(groupId, \"1\", \"\", \"\")}",
-				"${.vars[\"reserved-article-version\"].data}",
-				"<#assign assetEntryLocalService = serviceLocator.findService(",
-				"\"com.liferay.asset.kernel.service.AssetEntryLocalService\") ",
-				"/>"),
+				"${.vars[\"reserved-article-version\"].data}"),
 			result.getScript());
 		Assert.assertEquals(
 			SetUtil.fromArray(
-				"Items", "journalContent", "reserved-article-version",
-				"serviceLocator"),
+				"Items", "journalContent", "reserved-article-version"),
 			result.getUnsupportedReferences());
 	}
 
@@ -171,7 +166,7 @@ public class JournalTemplateScriptRewriterTest {
 
 		JournalTemplateScriptRewriter.Result result =
 			journalTemplateScriptRewriter.rewrite(
-				ddmForm, Collections.emptyMap(), 1,
+				ddmForm, Collections.emptyMap(), null, 1,
 				(ddmFormField, objectDefinitionId) -> {
 					String name = ddmFormField.getFieldReference();
 

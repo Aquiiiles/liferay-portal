@@ -320,6 +320,7 @@ public class JournalTemplateMigrator {
 				).put(
 					"ddm_template_key", ddmTemplate.getTemplateKey()
 				).build(),
+				objectDefinition.getClassName(),
 				objectDefinition.getObjectDefinitionId(),
 				(ddmFormField, objectDefinitionId) -> _getRepeatableGroup(
 					cmsMigrationContext, ddmFormField, objectDefinitionId),
@@ -359,6 +360,35 @@ public class JournalTemplateMigrator {
 						unsupportedReferences, StringPool.COMMA_AND_SPACE),
 					", which cannot be rewritten, so it must be adapted to ",
 					"object entries"));
+		}
+
+		Set<String> unsupportedServiceCalls =
+			result.getUnsupportedServiceCalls();
+
+		if (SetUtil.isNotEmpty(unsupportedServiceCalls)) {
+			cmsMigrationReport.addWarning(
+				StringBundler.concat(
+					"The template ",
+					CMSMigrationDDMTemplateUtil.getLabel(ddmTemplate),
+					" calls ",
+					StringUtil.merge(
+						unsupportedServiceCalls, StringPool.COMMA_AND_SPACE),
+					", which has no replacement for object entries, so it ",
+					"must be adapted to object entries"));
+		}
+
+		Set<String> customServiceClassNames =
+			result.getCustomServiceClassNames();
+
+		if (SetUtil.isNotEmpty(customServiceClassNames)) {
+			cmsMigrationReport.addWarning(
+				StringBundler.concat(
+					"The template ",
+					CMSMigrationDDMTemplateUtil.getLabel(ddmTemplate),
+					" uses the custom service ",
+					StringUtil.merge(
+						customServiceClassNames, StringPool.COMMA_AND_SPACE),
+					", so it must be reviewed"));
 		}
 
 		return StringBundler.concat(

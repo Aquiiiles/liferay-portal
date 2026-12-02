@@ -2935,8 +2935,7 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 		Assert.assertFalse(
 			statusMessage, statusMessage.contains("must be adapted"));
 
-		ddmTemplate = _ddmTemplateLocalService.getTemplate(
-			ddmTemplate.getTemplateId());
+		ddmTemplate = _getMigratedWidgetTemplate(ddmTemplate);
 
 		String script = ddmTemplate.getScript();
 
@@ -3013,8 +3012,26 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 					ddmTemplate.getName(LocaleUtil.getSiteDefault()), " (ID ",
 					ddmTemplate.getTemplateId(), ", key ",
 					ddmTemplate.getTemplateKey(),
-					"), which reads Web Content or Blogs APIs and must be ",
-					"adapted to object entries")));
+					"), which was copied for the migrated web content ",
+					"articles as ")));
+
+		DDMTemplate migratedDDMTemplate = _getMigratedWidgetTemplate(
+			ddmTemplate);
+
+		Locale locale = LocaleUtil.getSiteDefault();
+
+		Assert.assertEquals(
+			StringBundler.concat(
+				ddmTemplate.getName(locale), " (",
+				_group.getDescriptiveName(locale), ")"),
+			migratedDDMTemplate.getName(locale));
+
+		Assert.assertEquals(
+			StringBundler.concat(
+				"<#list entries as curEntry><#assign objectEntry = ",
+				"curEntry.getAssetRenderer().getAssetObject() />",
+				"${objectEntry.getTitleValue(locale.toString())}</#list>"),
+			migratedDDMTemplate.getScript());
 
 		ddmTemplate = _ddmTemplateLocalService.getTemplate(
 			ddmTemplate.getTemplateId());
@@ -3081,8 +3098,7 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 					ddmTemplate.getTemplateKey(),
 					"), which calls getArticleId on web content articles")));
 
-		ddmTemplate = _ddmTemplateLocalService.getTemplate(
-			ddmTemplate.getTemplateId());
+		ddmTemplate = _getMigratedWidgetTemplate(ddmTemplate);
 
 		Assert.assertEquals(
 			StringBundler.concat(
@@ -3153,6 +3169,8 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 		Assert.assertFalse(
 			statusMessage, statusMessage.contains("must be adapted"));
 
+		ddmTemplate = _getMigratedWidgetTemplate(ddmTemplate);
+
 		Assert.assertEquals(
 			title + StringPool.PIPE + description,
 			_renderAssetPublisherWidgetTemplate(
@@ -3207,7 +3225,12 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 		Assert.assertTrue(
 			statusMessage,
 			statusMessage.contains(
-				"reads Web Content or Blogs APIs and must be adapted"));
+				"which was copied for the migrated blog entries as "));
+
+		DDMTemplate migratedDDMTemplate = _getMigratedWidgetTemplate(
+			ddmTemplate);
+
+		Assert.assertNotEquals(script, migratedDDMTemplate.getScript());
 
 		ddmTemplate = _ddmTemplateLocalService.getTemplate(
 			ddmTemplate.getTemplateId());
@@ -3275,8 +3298,7 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 		Assert.assertFalse(
 			statusMessage, statusMessage.contains("must be adapted"));
 
-		ddmTemplate = _ddmTemplateLocalService.getTemplate(
-			ddmTemplate.getTemplateId());
+		ddmTemplate = _getMigratedWidgetTemplate(ddmTemplate);
 
 		Assert.assertEquals(
 			StringBundler.concat(
@@ -3410,10 +3432,10 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 					ddmTemplate.getTemplateId(), ", key ",
 					ddmTemplate.getTemplateKey(),
 					"), which calls JournalArticleLocalService.",
-					"getArticlesCount, which cannot be rewritten")));
+					"getArticlesCount, which has no replacement for object ",
+					"entries")));
 
-		ddmTemplate = _ddmTemplateLocalService.getTemplate(
-			ddmTemplate.getTemplateId());
+		ddmTemplate = _getMigratedWidgetTemplate(ddmTemplate);
 
 		Assert.assertEquals(
 			StringBundler.concat(
@@ -5376,6 +5398,14 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 						StringPool.UNDERLINE))));
 
 		return itemObjectEntries;
+	}
+
+	private DDMTemplate _getMigratedWidgetTemplate(DDMTemplate ddmTemplate)
+		throws Exception {
+
+		return _ddmTemplateLocalService.getDDMTemplateByExternalReferenceCode(
+			"CMS_MIGRATION_WIDGET_TEMPLATE_" + ddmTemplate.getTemplateId(),
+			_group.getGroupId());
 	}
 
 	private MockHttpServletRequest _getMockHttpServletRequest(Layout layout)

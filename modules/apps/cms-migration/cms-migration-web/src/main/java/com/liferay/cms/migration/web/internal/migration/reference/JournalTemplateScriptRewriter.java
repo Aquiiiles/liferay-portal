@@ -52,16 +52,23 @@ public class JournalTemplateScriptRewriter {
 		_tokensJSONObject = jsonObject.getJSONObject("tokens");
 		_unsupportedReferences = JSONUtil.toStringSet(
 			jsonObject.getJSONArray("unsupportedReferences"));
+
+		_serviceCallRewriter = new ServiceCallRewriter(jsonFactory);
 	}
 
 	public Result rewrite(
 		DDMForm ddmForm, Map<String, String> literalTokens,
-		long objectDefinitionId,
+		String objectDefinitionClassName, long objectDefinitionId,
 		BiFunction<DDMFormField, Long, RepeatableGroup>
 			repeatableGroupBiFunction,
 		String script, String templatesPath) {
 
 		Result result = new Result();
+
+		String originalScript = script;
+
+		script = _serviceCallRewriter.rewrite(
+			objectDefinitionClassName, script);
 
 		Map<String, RepeatableGroupNode> repeatableGroupNodes =
 			new LinkedHashMap<>();
@@ -156,7 +163,6 @@ public class JournalTemplateScriptRewriter {
 
 		JournalArticleTagRewriter.Result journalArticleTagRewriterResult =
 			_journalArticleTagRewriter.rewrite(
-				true,
 				StringBundler.concat(
 					_getAssignments(
 						literalTokens.get("article_group_id"), script,
@@ -167,7 +173,13 @@ public class JournalTemplateScriptRewriter {
 			result._changedVariableNames.add("getDDMTemplateKey");
 		}
 
-		result._script = journalArticleTagRewriterResult.getScript();
+		result._script = _serviceCallRewriter.removeUnusedServiceVariables(
+			originalScript, journalArticleTagRewriterResult.getScript());
+
+		result._customServiceClassNames.addAll(
+			_serviceCallRewriter.getCustomServiceClassNames(result._script));
+		result._unsupportedServiceCalls.addAll(
+			_serviceCallRewriter.getUnsupportedServiceCalls(result._script));
 
 		return result;
 	}
@@ -178,6 +190,10 @@ public class JournalTemplateScriptRewriter {
 			return _changedVariableNames;
 		}
 
+		public Set<String> getCustomServiceClassNames() {
+			return _customServiceClassNames;
+		}
+
 		public String getScript() {
 			return _script;
 		}
@@ -186,9 +202,17 @@ public class JournalTemplateScriptRewriter {
 			return _unsupportedReferences;
 		}
 
+		public Set<String> getUnsupportedServiceCalls() {
+			return _unsupportedServiceCalls;
+		}
+
 		private final Set<String> _changedVariableNames = new LinkedHashSet<>();
+		private final Set<String> _customServiceClassNames =
+			new LinkedHashSet<>();
 		private String _script;
 		private final Set<String> _unsupportedReferences =
+			new LinkedHashSet<>();
+		private final Set<String> _unsupportedServiceCalls =
 			new LinkedHashSet<>();
 
 	}
@@ -805,6 +829,7 @@ public class JournalTemplateScriptRewriter {
 	private final JournalArticleTagRewriter _journalArticleTagRewriter =
 		new JournalArticleTagRewriter();
 	private final JSONObject _reservedVariablesJSONObject;
+	private final ServiceCallRewriter _serviceCallRewriter;
 	private final JSONObject _tokensJSONObject;
 	private final Set<String> _unsupportedReferences;
 

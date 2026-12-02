@@ -40,16 +40,14 @@ public class JournalArticleTagRewriter {
 		return templateNames;
 	}
 
-	public Result rewrite(boolean keepJournalArticles, String script) {
+	public Result rewrite(String script) {
 		Result result = new Result();
 
 		StringBuilder sb = new StringBuilder();
 
 		String originalScript = script;
 
-		if (!keepJournalArticles) {
-			script = _rewriteTemplateKeyLookups(script);
-		}
+		script = _rewriteTemplateKeyLookups(script);
 
 		Matcher matcher = _tagPattern.matcher(script);
 
@@ -89,19 +87,9 @@ public class JournalArticleTagRewriter {
 				_VARIABLE_NAME, StringPool.OPEN_BRACKET, ddmTemplateKey,
 				StringPool.CLOSE_BRACKET);
 
-			StringBundler tagSB = new StringBundler(15);
+			StringBundler tagSB = new StringBundler(11);
 
-			if (keepJournalArticles) {
-				tagSB.append("<#if (");
-				tagSB.append(entry);
-				tagSB.append(".getArticleId)??>");
-				tagSB.append(matcher.group());
-				tagSB.append("<#elseif (");
-			}
-			else {
-				tagSB.append("<#if (");
-			}
-
+			tagSB.append("<#if (");
 			tagSB.append(templateEntryId);
 			tagSB.append(")??><@liferay_info[\"info-list-basic-list\"] ");
 			tagSB.append("infoListObjects=[");
