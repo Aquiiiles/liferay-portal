@@ -16,6 +16,7 @@ import com.liferay.journal.service.JournalFolderLocalService;
 import com.liferay.object.constants.ObjectEntryFolderConstants;
 import com.liferay.object.model.ObjectEntryFolder;
 import com.liferay.object.service.ObjectEntryFolderLocalService;
+import com.liferay.petra.function.UnsafeConsumer;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.model.ModelHintsUtil;
@@ -52,9 +53,22 @@ public class FolderMigrator {
 			DLFolderConstants.DEFAULT_PARENT_FOLDER_ID,
 			objectEntryFolder.getObjectEntryFolderId());
 
-		_migrateDLFolders(
+		_forEachDLFolder(
 			cmsMigrationContext, DLFolderConstants.DEFAULT_PARENT_FOLDER_ID,
-			objectEntryFolder.getObjectEntryFolderId());
+			dlFolder -> {
+				ObjectEntryFolder dlObjectEntryFolder =
+					_getOrAddObjectEntryFolder(
+						cmsMigrationContext, dlFolder.getDescription(),
+						_getExternalReferenceCode(dlFolder),
+						dlFolder.getFolderId(), dlFolder.getName(),
+						cmsMigrationContext.getObjectEntryFolderId(
+							DLFolder.class.getName(),
+							dlFolder.getParentFolderId()));
+
+				cmsMigrationContext.addFolderId(
+					DLFolder.class.getName(), dlFolder.getFolderId(),
+					dlObjectEntryFolder.getObjectEntryFolderId());
+			});
 	}
 
 	public void migrateJournalFolders(CMSMigrationContext cmsMigrationContext)
@@ -69,10 +83,44 @@ public class FolderMigrator {
 			JournalFolderConstants.DEFAULT_PARENT_FOLDER_ID,
 			objectEntryFolder.getObjectEntryFolderId());
 
-		_migrateJournalFolders(
+		_forEachJournalFolder(
 			cmsMigrationContext,
 			JournalFolderConstants.DEFAULT_PARENT_FOLDER_ID,
-			objectEntryFolder.getObjectEntryFolderId());
+			journalFolder -> {
+				ObjectEntryFolder journalObjectEntryFolder =
+					_getOrAddObjectEntryFolder(
+						cmsMigrationContext, journalFolder.getDescription(),
+						_getExternalReferenceCode(journalFolder),
+						journalFolder.getFolderId(), journalFolder.getName(),
+						cmsMigrationContext.getObjectEntryFolderId(
+							JournalFolder.class.getName(),
+							journalFolder.getParentFolderId()));
+
+				cmsMigrationContext.addFolderId(
+					JournalFolder.class.getName(), journalFolder.getFolderId(),
+					journalObjectEntryFolder.getObjectEntryFolderId());
+			});
+	}
+
+	public void planDLFolders(CMSMigrationContext cmsMigrationContext)
+		throws PortalException {
+
+		_forEachDLFolder(
+			cmsMigrationContext, DLFolderConstants.DEFAULT_PARENT_FOLDER_ID,
+			dlFolder -> _planObjectEntryFolder(
+				cmsMigrationContext, _getExternalReferenceCode(dlFolder),
+				dlFolder.getFolderId(), dlFolder.getName()));
+	}
+
+	public void planJournalFolders(CMSMigrationContext cmsMigrationContext)
+		throws PortalException {
+
+		_forEachJournalFolder(
+			cmsMigrationContext,
+			JournalFolderConstants.DEFAULT_PARENT_FOLDER_ID,
+			journalFolder -> _planObjectEntryFolder(
+				cmsMigrationContext, _getExternalReferenceCode(journalFolder),
+				journalFolder.getFolderId(), journalFolder.getName()));
 	}
 
 	public void registerDLRootFolder(CMSMigrationContext cmsMigrationContext)
@@ -86,6 +134,55 @@ public class FolderMigrator {
 			DLFolder.class.getName(),
 			DLFolderConstants.DEFAULT_PARENT_FOLDER_ID,
 			objectEntryFolder.getObjectEntryFolderId());
+	}
+
+	private void _forEachDLFolder(
+			CMSMigrationContext cmsMigrationContext, long parentFolderId,
+			UnsafeConsumer<DLFolder, PortalException> unsafeConsumer)
+		throws PortalException {
+
+		for (DLFolder dlFolder :
+				_dlFolderLocalService.getFolders(
+					cmsMigrationContext.getSourceGroupId(), parentFolderId,
+					false)) {
+
+			if (dlFolder.isHidden()) {
+				continue;
+			}
+
+			unsafeConsumer.accept(dlFolder);
+
+			_forEachDLFolder(
+				cmsMigrationContext, dlFolder.getFolderId(), unsafeConsumer);
+		}
+	}
+
+	private void _forEachJournalFolder(
+			CMSMigrationContext cmsMigrationContext, long parentFolderId,
+			UnsafeConsumer<JournalFolder, PortalException> unsafeConsumer)
+		throws PortalException {
+
+		for (JournalFolder journalFolder :
+				_journalFolderLocalService.getFolders(
+					cmsMigrationContext.getSourceGroupId(), parentFolderId)) {
+
+			unsafeConsumer.accept(journalFolder);
+
+			_forEachJournalFolder(
+				cmsMigrationContext, journalFolder.getFolderId(),
+				unsafeConsumer);
+		}
+	}
+
+	private String _getExternalReferenceCode(DLFolder dlFolder) {
+		return CMSMigrationConstants.EXTERNAL_REFERENCE_CODE_PREFIX_DL_FOLDER +
+			dlFolder.getFolderId();
+	}
+
+	private String _getExternalReferenceCode(JournalFolder journalFolder) {
+		return CMSMigrationConstants.
+			EXTERNAL_REFERENCE_CODE_PREFIX_JOURNAL_FOLDER +
+				journalFolder.getFolderId();
 	}
 
 	private ObjectEntryFolder _getOrAddObjectEntryFolder(
@@ -132,61 +229,19 @@ public class FolderMigrator {
 				cmsMigrationContext.getCompanyId());
 	}
 
-	private void _migrateDLFolders(
-			CMSMigrationContext cmsMigrationContext, long parentFolderId,
-			long parentObjectEntryFolderId)
-		throws PortalException {
+	private void _planObjectEntryFolder(
+		CMSMigrationContext cmsMigrationContext, String externalReferenceCode,
+		long folderId, String name) {
 
-		for (DLFolder dlFolder :
-				_dlFolderLocalService.getFolders(
-					cmsMigrationContext.getSourceGroupId(), parentFolderId,
-					false)) {
+		ObjectEntryFolder objectEntryFolder =
+			_objectEntryFolderLocalService.
+				fetchObjectEntryFolderByExternalReferenceCode(
+					externalReferenceCode,
+					cmsMigrationContext.getDepotGroupId(),
+					cmsMigrationContext.getCompanyId());
 
-			if (dlFolder.isHidden()) {
-				continue;
-			}
-
-			ObjectEntryFolder objectEntryFolder = _getOrAddObjectEntryFolder(
-				cmsMigrationContext, dlFolder.getDescription(),
-				CMSMigrationConstants.EXTERNAL_REFERENCE_CODE_PREFIX_DL_FOLDER +
-					dlFolder.getFolderId(),
-				dlFolder.getFolderId(), dlFolder.getName(),
-				parentObjectEntryFolderId);
-
-			cmsMigrationContext.addFolderId(
-				DLFolder.class.getName(), dlFolder.getFolderId(),
-				objectEntryFolder.getObjectEntryFolderId());
-
-			_migrateDLFolders(
-				cmsMigrationContext, dlFolder.getFolderId(),
-				objectEntryFolder.getObjectEntryFolderId());
-		}
-	}
-
-	private void _migrateJournalFolders(
-			CMSMigrationContext cmsMigrationContext, long parentFolderId,
-			long parentObjectEntryFolderId)
-		throws PortalException {
-
-		for (JournalFolder journalFolder :
-				_journalFolderLocalService.getFolders(
-					cmsMigrationContext.getSourceGroupId(), parentFolderId)) {
-
-			ObjectEntryFolder objectEntryFolder = _getOrAddObjectEntryFolder(
-				cmsMigrationContext, journalFolder.getDescription(),
-				CMSMigrationConstants.
-					EXTERNAL_REFERENCE_CODE_PREFIX_JOURNAL_FOLDER +
-						journalFolder.getFolderId(),
-				journalFolder.getFolderId(), journalFolder.getName(),
-				parentObjectEntryFolderId);
-
-			cmsMigrationContext.addFolderId(
-				JournalFolder.class.getName(), journalFolder.getFolderId(),
-				objectEntryFolder.getObjectEntryFolderId());
-
-			_migrateJournalFolders(
-				cmsMigrationContext, journalFolder.getFolderId(),
-				objectEntryFolder.getObjectEntryFolderId());
+		if (objectEntryFolder == null) {
+			_truncateName(cmsMigrationContext, folderId, name);
 		}
 	}
 

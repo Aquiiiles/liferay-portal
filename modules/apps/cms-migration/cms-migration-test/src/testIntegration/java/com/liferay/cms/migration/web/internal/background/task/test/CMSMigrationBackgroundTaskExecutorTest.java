@@ -45,6 +45,7 @@ import com.liferay.journal.constants.JournalArticleConstants;
 import com.liferay.journal.constants.JournalContentPortletKeys;
 import com.liferay.journal.constants.JournalFolderConstants;
 import com.liferay.journal.model.JournalArticle;
+import com.liferay.journal.model.JournalFolder;
 import com.liferay.journal.service.JournalArticleLocalService;
 import com.liferay.journal.test.util.JournalTestUtil;
 import com.liferay.layout.constants.LayoutTypeSettingsConstants;
@@ -684,6 +685,95 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 
 		Assert.assertEquals(
 			_getWarningsJSON(backgroundTaskResult), warningsJSON);
+	}
+
+	@Test
+	public void testExecuteWithDryRunAndLongFolderNames() throws Exception {
+		int maxLength = ModelHintsUtil.getMaxLength(
+			ObjectEntryFolder.class.getName(), "name");
+
+		String dlFolderName = RandomTestUtil.randomString(maxLength + 1);
+
+		Folder folder = _dlAppLocalService.addFolder(
+			null, TestPropsValues.getUserId(), _group.getGroupId(),
+			DLFolderConstants.DEFAULT_PARENT_FOLDER_ID, dlFolderName,
+			StringPool.BLANK,
+			ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
+
+		String nestedDLFolderName = RandomTestUtil.randomString(maxLength + 1);
+
+		Folder nestedFolder = _dlAppLocalService.addFolder(
+			null, TestPropsValues.getUserId(), _group.getGroupId(),
+			folder.getFolderId(), nestedDLFolderName, StringPool.BLANK,
+			ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
+
+		String journalFolderName = RandomTestUtil.randomString(maxLength + 1);
+
+		JournalFolder journalFolder = JournalTestUtil.addFolder(
+			_group.getGroupId(),
+			JournalFolderConstants.DEFAULT_PARENT_FOLDER_ID, journalFolderName);
+
+		BackgroundTaskResult backgroundTaskResult = _execute(
+			HashMapBuilder.<String, Serializable>put(
+				"depotEntryId", _depotEntry.getDepotEntryId()
+			).put(
+				"dryRun", true
+			).put(
+				"migrateFileEntries", true
+			).put(
+				"migrateJournalArticles", true
+			).put(
+				"sourceGroupId", _group.getGroupId()
+			).build());
+
+		_assertSuccessful(backgroundTaskResult);
+
+		Assert.assertNull(
+			_objectEntryFolderLocalService.
+				fetchObjectEntryFolderByExternalReferenceCode(
+					"CMS_MIGRATION_DL_FOLDER_" + folder.getFolderId(),
+					_depotEntry.getGroupId(), _group.getCompanyId()));
+		Assert.assertNull(
+			_objectEntryFolderLocalService.
+				fetchObjectEntryFolderByExternalReferenceCode(
+					"CMS_MIGRATION_JOURNAL_FOLDER_" +
+						journalFolder.getFolderId(),
+					_depotEntry.getGroupId(), _group.getCompanyId()));
+
+		String warningsJSON = _getWarningsJSON(backgroundTaskResult);
+
+		for (String name :
+				new String[] {
+					dlFolderName, journalFolderName, nestedDLFolderName
+				}) {
+
+			Assert.assertTrue(
+				warningsJSON,
+				warningsJSON.contains(
+					"Truncated the name of the folder " + name));
+		}
+
+		backgroundTaskResult = _execute(_group.getGroupId(), false);
+
+		_assertSuccessful(backgroundTaskResult);
+
+		Assert.assertEquals(
+			_getWarningsJSON(backgroundTaskResult), warningsJSON);
+
+		ObjectEntryFolder objectEntryFolder =
+			_objectEntryFolderLocalService.
+				getObjectEntryFolderByExternalReferenceCode(
+					"CMS_MIGRATION_DL_FOLDER_" + folder.getFolderId(),
+					_depotEntry.getGroupId(), _group.getCompanyId());
+		ObjectEntryFolder nestedObjectEntryFolder =
+			_objectEntryFolderLocalService.
+				getObjectEntryFolderByExternalReferenceCode(
+					"CMS_MIGRATION_DL_FOLDER_" + nestedFolder.getFolderId(),
+					_depotEntry.getGroupId(), _group.getCompanyId());
+
+		Assert.assertEquals(
+			objectEntryFolder.getObjectEntryFolderId(),
+			nestedObjectEntryFolder.getParentObjectEntryFolderId());
 	}
 
 	@Test

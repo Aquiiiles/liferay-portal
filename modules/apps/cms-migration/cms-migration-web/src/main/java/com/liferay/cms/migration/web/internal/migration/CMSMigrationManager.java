@@ -310,7 +310,21 @@ public class CMSMigrationManager {
 		_widgetTemplateMigrator.migrate(cmsMigrationContext);
 	}
 
-	private void _plan(CMSMigrationContext cmsMigrationContext) {
+	private void _plan(CMSMigrationContext cmsMigrationContext)
+		throws Exception {
+
+		_sendPhase(CMSMigrationConstants.PHASE_FOLDERS, 0);
+
+		if (cmsMigrationContext.isMigrateFileEntries()) {
+			_folderMigrator.planDLFolders(cmsMigrationContext);
+		}
+
+		if (cmsMigrationContext.isMigrateBlogsEntries() ||
+			cmsMigrationContext.isMigrateJournalArticles()) {
+
+			_folderMigrator.planJournalFolders(cmsMigrationContext);
+		}
+
 		if (cmsMigrationContext.isMigrateFileEntries()) {
 			_sendPhase(
 				CMSMigrationConstants.PHASE_FILE_ENTRIES,

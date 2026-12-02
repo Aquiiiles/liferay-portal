@@ -196,6 +196,10 @@ public class CMSMigrationContext {
 	}
 
 	public long getDepotGroupId() {
+		if (_depotGroup == null) {
+			return 0;
+		}
+
 		return _depotGroup.getGroupId();
 	}
 
