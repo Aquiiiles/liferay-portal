@@ -133,10 +133,7 @@ public class WidgetTemplateMigrator {
 	}
 
 	private DDMTemplate _addDDMTemplate(
-			CMSMigrationContext cmsMigrationContext, DDMTemplate ddmTemplate,
-			String messagePrefix,
-			List<com.liferay.portal.kernel.model.PortletPreferences>
-				portletPreferencesList)
+			CMSMigrationContext cmsMigrationContext, DDMTemplate ddmTemplate)
 		throws Exception {
 
 		String externalReferenceCode =
@@ -148,58 +145,23 @@ public class WidgetTemplateMigrator {
 			_ddmTemplateLocalService.fetchDDMTemplateByExternalReferenceCode(
 				externalReferenceCode, cmsMigrationContext.getSourceGroupId());
 
-		if (newDDMTemplate == null) {
-			Map<Locale, String> nameMap = ddmTemplate.getNameMap();
-
-			LocalizedValuesUtil.putSiteDefaultValue(
-				nameMap, ddmTemplate.getName(LocaleUtil.getSiteDefault()));
-
-			newDDMTemplate = _ddmTemplateLocalService.addTemplate(
-				externalReferenceCode, cmsMigrationContext.getUserId(),
-				cmsMigrationContext.getSourceGroupId(),
-				ddmTemplate.getClassNameId(), ddmTemplate.getClassPK(),
-				ddmTemplate.getResourceClassNameId(), nameMap,
-				ddmTemplate.getDescriptionMap(), ddmTemplate.getType(),
-				ddmTemplate.getMode(), ddmTemplate.getLanguage(),
-				ddmTemplate.getScript(),
-				cmsMigrationContext.getServiceContext());
+		if (newDDMTemplate != null) {
+			return newDDMTemplate;
 		}
 
-		Group sourceGroup = cmsMigrationContext.getSourceGroup();
+		Map<Locale, String> nameMap = ddmTemplate.getNameMap();
 
-		for (com.liferay.portal.kernel.model.PortletPreferences
-				portletPreferences : portletPreferencesList) {
+		LocalizedValuesUtil.putSiteDefaultValue(
+			nameMap, ddmTemplate.getName(LocaleUtil.getSiteDefault()));
 
-			PortletPreferences jxPortletPreferences =
-				_portletPreferenceValueLocalService.getPreferences(
-					portletPreferences);
-
-			jxPortletPreferences.setValue(
-				"displayStyle",
-				PortletDisplayTemplate.DISPLAY_STYLE_PREFIX +
-					newDDMTemplate.getTemplateKey());
-			jxPortletPreferences.setValue(
-				"displayStyleGroupExternalReferenceCode",
-				sourceGroup.getExternalReferenceCode());
-			jxPortletPreferences.setValue(
-				"displayStyleGroupId",
-				String.valueOf(sourceGroup.getGroupId()));
-
-			_portletPreferencesLocalService.updatePreferences(
-				portletPreferences.getOwnerId(),
-				portletPreferences.getOwnerType(), portletPreferences.getPlid(),
-				portletPreferences.getPortletId(), jxPortletPreferences);
-		}
-
-		cmsMigrationContext.getCMSMigrationReport(
-		).addWarning(
-			StringBundler.concat(
-				messagePrefix, "belongs to another site, so it was copied to ",
-				"the migrated site as ",
-				CMSMigrationDDMTemplateUtil.getLabel(newDDMTemplate))
-		);
-
-		return newDDMTemplate;
+		return _ddmTemplateLocalService.addTemplate(
+			externalReferenceCode, cmsMigrationContext.getUserId(),
+			cmsMigrationContext.getSourceGroupId(),
+			ddmTemplate.getClassNameId(), ddmTemplate.getClassPK(),
+			ddmTemplate.getResourceClassNameId(), nameMap,
+			ddmTemplate.getDescriptionMap(), ddmTemplate.getType(),
+			ddmTemplate.getMode(), ddmTemplate.getLanguage(),
+			ddmTemplate.getScript(), cmsMigrationContext.getServiceContext());
 	}
 
 	private Set<String> _getListedSourceClassNames(
@@ -332,30 +294,16 @@ public class WidgetTemplateMigrator {
 	}
 
 	private String _getSourceClassName(
-			List<com.liferay.portal.kernel.model.PortletPreferences>
-				portletPreferencesList,
+			PortletPreferences jxPortletPreferences,
 			Map<String, String> sourceClassNames)
 		throws Exception {
 
-		Set<String> listedSourceClassNames = new HashSet<>();
+		Set<String> listedSourceClassNames = _getListedSourceClassNames(
+			jxPortletPreferences, sourceClassNames);
 
-		for (com.liferay.portal.kernel.model.PortletPreferences
-				portletPreferences : portletPreferencesList) {
+		if ((listedSourceClassNames == null) ||
+			(listedSourceClassNames.size() != 1)) {
 
-			Set<String> portletListedSourceClassNames =
-				_getListedSourceClassNames(
-					_portletPreferenceValueLocalService.getPreferences(
-						portletPreferences),
-					sourceClassNames);
-
-			if (portletListedSourceClassNames == null) {
-				return null;
-			}
-
-			listedSourceClassNames.addAll(portletListedSourceClassNames);
-		}
-
-		if (listedSourceClassNames.size() != 1) {
 			return null;
 		}
 
@@ -454,13 +402,55 @@ public class WidgetTemplateMigrator {
 			return;
 		}
 
+		Set<String> listedSourceClassNames = new HashSet<>();
 		List<com.liferay.portal.kernel.model.PortletPreferences>
-			portletPreferencesList = _getPortletPreferencesList(
-				cmsMigrationContext, ddmTemplate,
-				_groupLocalService.getGroup(ddmTemplate.getGroupId()));
+			migratedPortletPreferencesList = new ArrayList<>();
+		List<com.liferay.portal.kernel.model.PortletPreferences>
+			unmigratedPortletPreferencesList = new ArrayList<>();
 
-		String sourceClassName = _getSourceClassName(
-			portletPreferencesList, sourceClassNames);
+		for (com.liferay.portal.kernel.model.PortletPreferences
+				portletPreferences :
+					_getPortletPreferencesList(
+						cmsMigrationContext, ddmTemplate,
+						_groupLocalService.getGroup(
+							ddmTemplate.getGroupId()))) {
+
+			String sourceClassName = _getSourceClassName(
+				_portletPreferenceValueLocalService.getPreferences(
+					portletPreferences),
+				sourceClassNames);
+
+			if (sourceClassName == null) {
+				unmigratedPortletPreferencesList.add(portletPreferences);
+
+				continue;
+			}
+
+			listedSourceClassNames.add(sourceClassName);
+			migratedPortletPreferencesList.add(portletPreferences);
+		}
+
+		DDMTemplate sourceDDMTemplate = _getSourceDDMTemplate(ddmTemplate);
+
+		boolean copied = false;
+
+		if (sourceDDMTemplate.getTemplateId() != ddmTemplate.getTemplateId()) {
+			copied = true;
+
+			_updateDisplayStyle(
+				sourceDDMTemplate, unmigratedPortletPreferencesList);
+		}
+
+		if (listedSourceClassNames.size() != 1) {
+			_warnUnmigratedWidgetTemplate(
+				cmsMigrationContext, ddmTemplate, messagePrefix);
+
+			return;
+		}
+
+		Iterator<String> iterator = listedSourceClassNames.iterator();
+
+		String sourceClassName = iterator.next();
 
 		String contentName = _contentNames.get(sourceClassName);
 
@@ -471,14 +461,33 @@ public class WidgetTemplateMigrator {
 			return;
 		}
 
-		DDMTemplate sourceDDMTemplate = _getSourceDDMTemplate(ddmTemplate);
+		if (!copied &&
+			((ddmTemplate.getGroupId() !=
+				cmsMigrationContext.getSourceGroupId()) ||
+			 !unmigratedPortletPreferencesList.isEmpty())) {
 
-		if (ddmTemplate.getGroupId() !=
-				cmsMigrationContext.getSourceGroupId()) {
+			String message =
+				"belongs to another site, so it was copied to the migrated " +
+					"site as ";
 
-			ddmTemplate = _addDDMTemplate(
-				cmsMigrationContext, ddmTemplate, messagePrefix,
-				portletPreferencesList);
+			if (ddmTemplate.getGroupId() ==
+					cmsMigrationContext.getSourceGroupId()) {
+
+				message = StringBundler.concat(
+					"also displays content that was not migrated, so it was ",
+					"copied for the migrated ", contentName, " as ");
+			}
+
+			ddmTemplate = _addDDMTemplate(cmsMigrationContext, ddmTemplate);
+
+			_updateDisplayStyle(ddmTemplate, migratedPortletPreferencesList);
+
+			cmsMigrationContext.getCMSMigrationReport(
+			).addWarning(
+				StringBundler.concat(
+					messagePrefix, message,
+					CMSMigrationDDMTemplateUtil.getLabel(ddmTemplate))
+			);
 		}
 
 		_migrateTemplate(
@@ -501,6 +510,26 @@ public class WidgetTemplateMigrator {
 
 		CMSMigrationReport cmsMigrationReport =
 			cmsMigrationContext.getCMSMigrationReport();
+
+		Map<String, Long> templateEntryIds =
+			cmsMigrationContext.getTemplateEntryIds();
+
+		for (String templateName :
+				_journalArticleTagRewriter.getTemplateNames(newScript)) {
+
+			if (templateEntryIds.containsKey(
+					JournalArticleTagRewriter.KEY_PREFIX_TEMPLATE_NAME +
+						templateName)) {
+
+				continue;
+			}
+
+			cmsMigrationReport.addWarning(
+				StringBundler.concat(
+					messagePrefix, "displays the ", contentName,
+					" with the Web Content template \"", templateName,
+					"\", which was not migrated, so it must be reviewed"));
+		}
 
 		if (!newScript.equals(ddmTemplate.getScript())) {
 			_ddmTemplateLocalService.updateTemplate(
@@ -577,6 +606,42 @@ public class WidgetTemplateMigrator {
 				messagePrefix +
 					"uses serviceLocator or staticUtil to read classic " +
 						"services and must be adapted to object entries");
+		}
+	}
+
+	private void _updateDisplayStyle(
+			DDMTemplate ddmTemplate,
+			List<com.liferay.portal.kernel.model.PortletPreferences>
+				portletPreferencesList)
+		throws Exception {
+
+		if (portletPreferencesList.isEmpty()) {
+			return;
+		}
+
+		Group group = _groupLocalService.getGroup(ddmTemplate.getGroupId());
+
+		for (com.liferay.portal.kernel.model.PortletPreferences
+				portletPreferences : portletPreferencesList) {
+
+			PortletPreferences jxPortletPreferences =
+				_portletPreferenceValueLocalService.getPreferences(
+					portletPreferences);
+
+			jxPortletPreferences.setValue(
+				"displayStyle",
+				PortletDisplayTemplate.DISPLAY_STYLE_PREFIX +
+					ddmTemplate.getTemplateKey());
+			jxPortletPreferences.setValue(
+				"displayStyleGroupExternalReferenceCode",
+				group.getExternalReferenceCode());
+			jxPortletPreferences.setValue(
+				"displayStyleGroupId", String.valueOf(group.getGroupId()));
+
+			_portletPreferencesLocalService.updatePreferences(
+				portletPreferences.getOwnerId(),
+				portletPreferences.getOwnerType(), portletPreferences.getPlid(),
+				portletPreferences.getPortletId(), jxPortletPreferences);
 		}
 	}
 

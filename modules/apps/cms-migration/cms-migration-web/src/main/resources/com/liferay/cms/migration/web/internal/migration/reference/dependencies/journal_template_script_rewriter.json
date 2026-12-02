@@ -47,6 +47,8 @@
 		"reserved-article-author-job-title",
 		"reserved-article-small-image-url",
 		"reserved-article-url-title",
-		"reserved-article-version"
+		"reserved-article-version",
+		"serviceLocator",
+		"staticUtil"
 	]
 }

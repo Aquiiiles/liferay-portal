@@ -409,6 +409,13 @@ public class JournalTemplateMigrator {
 			ddmStructure.getStructureId(), ddmTemplate.getTemplateKey(),
 			templateEntry.getTemplateEntryId());
 
+		Map<Locale, String> nameMap = ddmTemplate.getNameMap();
+
+		for (String name : nameMap.values()) {
+			cmsMigrationContext.addTemplateEntryName(
+				name, templateEntry.getTemplateEntryId());
+		}
+
 		cmsMigrationContext.getCMSMigrationReport(
 		).increment(
 			CMSMigrationConstants.PHASE_TEMPLATES

@@ -108,7 +108,10 @@ public class JournalTemplateScriptRewriterTest {
 			StringBundler.concat(
 				"<#list Items.getSiblings() as cur>${cur.getData()}</#list>",
 				"${journalContent.getContent(groupId, \"1\", \"\", \"\")}",
-				"${.vars[\"reserved-article-version\"].data}"),
+				"${.vars[\"reserved-article-version\"].data}",
+				"<#assign assetEntryLocalService = serviceLocator.findService(",
+				"\"com.liferay.asset.kernel.service.AssetEntryLocalService\") ",
+				"/>"),
 			templatesPath);
 
 		Assert.assertEquals(
@@ -116,11 +119,15 @@ public class JournalTemplateScriptRewriterTest {
 				"<#assign groupId = 123 />\n",
 				"<#list Items.getSiblings() as cur>${cur.getData()}</#list>",
 				"${journalContent.getContent(groupId, \"1\", \"\", \"\")}",
-				"${.vars[\"reserved-article-version\"].data}"),
+				"${.vars[\"reserved-article-version\"].data}",
+				"<#assign assetEntryLocalService = serviceLocator.findService(",
+				"\"com.liferay.asset.kernel.service.AssetEntryLocalService\") ",
+				"/>"),
 			result.getScript());
 		Assert.assertEquals(
 			SetUtil.fromArray(
-				"Items", "journalContent", "reserved-article-version"),
+				"Items", "journalContent", "reserved-article-version",
+				"serviceLocator"),
 			result.getUnsupportedReferences());
 	}
 

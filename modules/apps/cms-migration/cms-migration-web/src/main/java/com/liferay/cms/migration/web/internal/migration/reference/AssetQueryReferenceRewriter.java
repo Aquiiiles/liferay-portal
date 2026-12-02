@@ -100,8 +100,13 @@ public class AssetQueryReferenceRewriter {
 
 			List<Long> classTypeIds = _getClassTypeIds(settings, factoryName);
 
-			settings.put("anyClassType" + factoryName, new String[] {"true"});
-			settings.put("classTypeIds" + factoryName, new String[0]);
+			boolean migrated = false;
+
+			List<Long> unmigratedClassTypeIds = new ArrayList<>();
+
+			if (classTypeIds != null) {
+				unmigratedClassTypeIds.addAll(classTypeIds);
+			}
 
 			for (Map.Entry<String, ObjectDefinition> entry :
 					cmsMigrationContext.getObjectDefinitions(
@@ -133,7 +138,31 @@ public class AssetQueryReferenceRewriter {
 						classTypeId);
 				}
 
+				migrated = true;
 				sourceClassName = className;
+				unmigratedClassTypeIds.remove(Long.valueOf(classTypeId));
+			}
+
+			if (!migrated) {
+				newClassNameIds.add(classNameId);
+
+				continue;
+			}
+
+			if (unmigratedClassTypeIds.isEmpty()) {
+				settings.put(
+					"anyClassType" + factoryName, new String[] {"true"});
+				settings.put("classTypeIds" + factoryName, new String[0]);
+			}
+			else {
+				newClassNameIds.add(classNameId);
+
+				settings.put(
+					"anyClassType" + factoryName, new String[] {"false"});
+				settings.put(
+					"classTypeIds" + factoryName,
+					ArrayUtil.toStringArray(
+						unmigratedClassTypeIds.toArray(new Long[0])));
 			}
 
 			if (Validator.isNotNull(

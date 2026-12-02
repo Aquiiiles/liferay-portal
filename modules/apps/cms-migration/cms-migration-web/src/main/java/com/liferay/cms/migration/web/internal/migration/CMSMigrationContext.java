@@ -5,6 +5,7 @@
 
 package com.liferay.cms.migration.web.internal.migration;
 
+import com.liferay.cms.migration.web.internal.migration.reference.JournalArticleTagRewriter;
 import com.liferay.cms.migration.web.internal.migration.reference.ReferenceScope;
 import com.liferay.depot.model.DepotEntry;
 import com.liferay.dynamic.data.mapping.model.DDMFormField;
@@ -162,6 +163,10 @@ public class CMSMigrationContext {
 			_getKey(ddmTemplateKey, ddmStructureId), templateEntryId);
 	}
 
+	public void addTemplateEntryName(String name, long templateEntryId) {
+		_templateEntryNames.putIfAbsent(name, templateEntryId);
+	}
+
 	public void clearLeftoverJSONObjectFieldDescriptions() {
 		_leftoverJSONObjectFieldDescriptions.clear();
 	}
@@ -310,6 +315,13 @@ public class CMSMigrationContext {
 				entry.getValue());
 		}
 
+		for (Map.Entry<String, Long> entry : _templateEntryNames.entrySet()) {
+			templateEntryIds.put(
+				JournalArticleTagRewriter.KEY_PREFIX_TEMPLATE_NAME +
+					entry.getKey(),
+				entry.getValue());
+		}
+
 		return templateEntryIds;
 	}
 
@@ -414,6 +426,7 @@ public class CMSMigrationContext {
 	private final Consumer<String> _statusConsumer;
 	private final Set<Long> _templateDDMStructureIds = new HashSet<>();
 	private final Map<String, Long> _templateEntryIds = new HashMap<>();
+	private final Map<String, Long> _templateEntryNames = new HashMap<>();
 	private final String[] _titleObjectFieldNames;
 	private final long _userId;
 

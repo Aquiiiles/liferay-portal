@@ -58,6 +58,53 @@ public class JournalArticleTagRewriterTest {
 	}
 
 	@Test
+	public void testRewriteWhenDDMTemplateKeyIsLookedUpByName() {
+		JournalArticleTagRewriter.Result result =
+			_journalArticleTagRewriter.rewrite(
+				false,
+				StringBundler.concat(
+					"<#assign ddmTemplateLocalService=serviceLocator.",
+					"findService(\"com.liferay.dynamic.data.mapping.service.",
+					"DDMTemplateLocalService\") />\n<#assign ",
+					"companyLocalService=serviceLocator.findService(\"com.",
+					"liferay.portal.kernel.service.CompanyLocalService\")/>\n",
+					"<#assign webId = \"liferay.com\"/>\n<#assign company = ",
+					"companyLocalService.getCompanyByWebId(webId)\n",
+					"globalGroupId = company.getGroup().getGroupId() />\n",
+					"<#assign templates=ddmTemplateLocalService.getTemplates(",
+					"globalGroupId,1) />\n<#assign rn=randomNamespace>\n",
+					"<#list templates as temp>\n\t<#assign templateTitle=temp.",
+					"getName(themeDisplay.getLocale()) />\n\t<#if ",
+					"templateTitle == \"Card\">\n\t\t<#assign templateKey=",
+					"temp.getTemplateKey() />\n\t\t<#break>\n\t</#if>\n",
+					"</#list>\n<#list entries as curEntry>",
+					"<@liferay_journal[\"journal-article\"] ",
+					"articleId=objectEntry.getArticleId() ddmTemplateKey=",
+					"templateKey groupId=objectEntry.getGroupId() /></#list>",
+					"${rn}"));
+
+		Assert.assertEquals(
+			StringBundler.concat(
+				"<#assign cmsMigrationTemplateEntryIds = {\"templateName_",
+				"Card\": \"2\"} />\n<#assign rn=randomNamespace>\n<#assign ",
+				"templateKey = \"templateName_Card\" />\n<#list entries as ",
+				"curEntry><#if (cmsMigrationTemplateEntryIds[templateKey])??>",
+				_TAG, "infoListObjects=[objectEntry] ", _ATTRIBUTES,
+				"templateKey=cmsMigrationTemplateEntryIds[templateKey] />",
+				"</#if></#list>${rn}"),
+			_journalArticleTagRewriter.setTemplateEntryIds(
+				Collections.emptyMap(), result.getScript(),
+				HashMapBuilder.put(
+					"templateName_Card", 2L
+				).put(
+					"templateName_Other", 3L
+				).build()));
+		Assert.assertEquals(
+			Collections.singleton("Card"),
+			_journalArticleTagRewriter.getTemplateNames(result.getScript()));
+	}
+
+	@Test
 	public void testRewriteWhenDDMTemplateKeyIsMissing() {
 		String script =
 			"<@liferay_journal[\"journal-article\"] articleId=\"1\" />";
