@@ -79,6 +79,10 @@ public class WidgetTemplateMigrator {
 		_widgetTemplateScriptRewriter = widgetTemplateScriptRewriter;
 	}
 
+	public int getCount() {
+		return _messagePrefixes.size();
+	}
+
 	public void migrate(CMSMigrationContext cmsMigrationContext) {
 		CMSMigrationReport cmsMigrationReport =
 			cmsMigrationContext.getCMSMigrationReport();
@@ -92,6 +96,9 @@ public class WidgetTemplateMigrator {
 			if (ddmTemplate == null) {
 				continue;
 			}
+
+			cmsMigrationContext.sendStatus(
+				ddmTemplate.getName(LocaleUtil.getSiteDefault()));
 
 			try {
 				_migrate(

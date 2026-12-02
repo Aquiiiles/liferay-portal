@@ -88,6 +88,8 @@ public class CMSMigrationConstants {
 
 	public static final String PHASE_BLOGS_ENTRIES = "blogs-entries";
 
+	public static final String PHASE_CLEANUP = "cleanup";
+
 	public static final String PHASE_DISPLAY_PAGE_TEMPLATES =
 		"display-page-templates";
 
@@ -97,6 +99,9 @@ public class CMSMigrationConstants {
 
 	public static final String PHASE_JOURNAL_ARTICLES = "journal-articles";
 
+	public static final String PHASE_NAVIGATION_MENU_ITEMS =
+		"navigation-menu-items";
+
 	public static final String PHASE_OBJECT_ENTRIES = "object-entries";
 
 	public static final String PHASE_PAGES = "pages";
@@ -104,5 +109,7 @@ public class CMSMigrationConstants {
 	public static final String PHASE_STRUCTURES = "structures";
 
 	public static final String PHASE_TEMPLATES = "templates";
+
+	public static final String PHASE_WIDGET_TEMPLATES = "widget-templates";
 
 }
