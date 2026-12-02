@@ -97,6 +97,7 @@ describe('Configuration', () => {
 		expect(form).toHaveAttribute('method', 'post');
 		expect(form).toHaveFormValues({
 			[`${PORTLET_NAMESPACE}depotEntryId`]: '10',
+			[`${PORTLET_NAMESPACE}dryRun`]: false,
 			[`${PORTLET_NAMESPACE}migrateBlogsEntries`]: true,
 			[`${PORTLET_NAMESPACE}migrateFileEntries`]: true,
 			[`${PORTLET_NAMESPACE}migrateJournalArticles`]: true,
@@ -341,6 +342,7 @@ describe('Configuration', () => {
 			`${PORTLET_NAMESPACE}rewritePages`,
 			`${PORTLET_NAMESPACE}migrateRepeatableFields`,
 			`${PORTLET_NAMESPACE}skipUnchangedEntries`,
+			`${PORTLET_NAMESPACE}dryRun`,
 		]);
 	});
 
@@ -387,6 +389,20 @@ describe('Configuration', () => {
 
 		expect(form).toHaveFormValues({
 			[`${PORTLET_NAMESPACE}skipUnchangedEntries`]: true,
+		});
+	});
+
+	it('posts the dry run option once it is checked', async () => {
+		renderConfiguration();
+
+		await userEvent.click(screen.getByLabelText('cms-migration-dry-run'));
+
+		const {form} = screen.getByRole<HTMLButtonElement>('button', {
+			name: 'cms-migration-start',
+		});
+
+		expect(form).toHaveFormValues({
+			[`${PORTLET_NAMESPACE}dryRun`]: true,
 		});
 	});
 

@@ -116,6 +116,10 @@ public class CMSMigrationManager {
 	public void migrate(CMSMigrationContext cmsMigrationContext)
 		throws Exception {
 
+		if (cmsMigrationContext.isDryRun()) {
+			return;
+		}
+
 		boolean indexReadOnly = IndexStatusManagerThreadLocal.isIndexReadOnly();
 
 		IndexStatusManagerThreadLocal.setIndexReadOnly(true);

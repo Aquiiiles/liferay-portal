@@ -72,14 +72,14 @@ public class StartCMSMigrationMVCActionCommand extends BaseMVCActionCommand {
 			Group sourceGroup = _groupLocalService.getGroup(
 				ParamUtil.getLong(actionRequest, "sourceGroupId"));
 
-			DepotEntry depotEntry = _getDepotEntry(actionRequest);
-
 			_backgroundTaskManager.addBackgroundTask(
 				themeDisplay.getUserId(), themeDisplay.getCompanyGroupId(),
 				sourceGroup.getDescriptiveName(themeDisplay.getLocale()),
 				CMSMigrationBackgroundTaskExecutor.class.getName(),
 				HashMapBuilder.<String, Serializable>put(
-					"depotEntryId", depotEntry.getDepotEntryId()
+					"depotEntryId", _getDepotEntryId(actionRequest)
+				).put(
+					"dryRun", ParamUtil.getBoolean(actionRequest, "dryRun")
 				).put(
 					"migrateBlogsEntries",
 					ParamUtil.getBoolean(actionRequest, "migrateBlogsEntries")
@@ -120,13 +120,19 @@ public class StartCMSMigrationMVCActionCommand extends BaseMVCActionCommand {
 		}
 	}
 
-	private DepotEntry _getDepotEntry(ActionRequest actionRequest)
+	private long _getDepotEntryId(ActionRequest actionRequest)
 		throws Exception {
 
 		long depotEntryId = ParamUtil.getLong(actionRequest, "depotEntryId");
 
 		if (depotEntryId > 0) {
-			return _depotEntryLocalService.getDepotEntry(depotEntryId);
+			_depotEntryLocalService.getDepotEntry(depotEntryId);
+
+			return depotEntryId;
+		}
+
+		if (ParamUtil.getBoolean(actionRequest, "dryRun")) {
+			return 0;
 		}
 
 		String spaceName = ParamUtil.getString(actionRequest, "spaceName");
@@ -138,10 +144,12 @@ public class StartCMSMigrationMVCActionCommand extends BaseMVCActionCommand {
 		ServiceContext serviceContext = ServiceContextFactory.getInstance(
 			DepotEntry.class.getName(), actionRequest);
 
-		return _depotEntryLocalService.addDepotEntry(
+		DepotEntry depotEntry = _depotEntryLocalService.addDepotEntry(
 			Collections.singletonMap(LocaleUtil.getDefault(), spaceName),
 			Collections.singletonMap(LocaleUtil.getDefault(), StringPool.BLANK),
 			DepotConstants.TYPE_SPACE, serviceContext);
+
+		return depotEntry.getDepotEntryId();
 	}
 
 	@Reference

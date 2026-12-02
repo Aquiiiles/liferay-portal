@@ -154,8 +154,14 @@ public class CMSMigrationBackgroundTaskExecutor
 		Group sourceGroup = _groupLocalService.getGroup(
 			GetterUtil.getLong(taskContextMap.get("sourceGroupId")));
 
-		DepotEntry depotEntry = _depotEntryLocalService.getDepotEntry(
+		DepotEntry depotEntry = _depotEntryLocalService.fetchDepotEntry(
 			GetterUtil.getLong(taskContextMap.get("depotEntryId")));
+
+		Group depotGroup = null;
+
+		if (depotEntry != null) {
+			depotGroup = depotEntry.getGroup();
+		}
 
 		ServiceContext serviceContext = new ServiceContext();
 
@@ -190,7 +196,8 @@ public class CMSMigrationBackgroundTaskExecutor
 
 			cmsMigrationManager.migrate(
 				new CMSMigrationContext(
-					depotEntry, depotEntry.getGroup(),
+					depotEntry, depotGroup,
+					GetterUtil.getBoolean(taskContextMap.get("dryRun")),
 					GetterUtil.getBoolean(
 						taskContextMap.get("migrateBlogsEntries")),
 					GetterUtil.getBoolean(

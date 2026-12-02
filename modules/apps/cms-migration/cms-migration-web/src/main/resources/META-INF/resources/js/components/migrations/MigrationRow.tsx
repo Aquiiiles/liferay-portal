@@ -28,6 +28,7 @@ function MigrationRow({migration, numberFormat}: IProps) {
 		completed,
 		counts,
 		createDate,
+		dryRun,
 		errors,
 		inProgress,
 		itemTitle,
@@ -61,6 +62,14 @@ function MigrationRow({migration, numberFormat}: IProps) {
 
 					<div className="text-secondary">{createDate}</div>
 				</ClayLayout.ContentCol>
+
+				{dryRun && (
+					<ClayLayout.ContentCol>
+						<ClayLabel displayType="secondary">
+							{Liferay.Language.get('cms-migration-dry-run')}
+						</ClayLabel>
+					</ClayLayout.ContentCol>
+				)}
 
 				<ClayLayout.ContentCol>
 					<ClayLabel displayType={statusDisplayType}>
@@ -104,7 +113,7 @@ function MigrationRow({migration, numberFormat}: IProps) {
 						numberFormat={numberFormat}
 					/>
 
-					{successful && (
+					{successful && !dryRun && (
 						<ClayAlert
 							displayType="info"
 							title={Liferay.Language.get('info')}

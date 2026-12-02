@@ -138,6 +138,20 @@ describe('Migrations', () => {
 		).not.toBeInTheDocument();
 	});
 
+	it('marks a dry run and does not ask for a full reindex after it', () => {
+		render(
+			<Migrations
+				migrationIncomplete={false}
+				migrations={[{...COMPLETED_MIGRATION, dryRun: true}]}
+			/>
+		);
+
+		expect(screen.getByText('cms-migration-dry-run')).toBeInTheDocument();
+		expect(
+			screen.queryByText('cms-migration-reindex-required-alert')
+		).not.toBeInTheDocument();
+	});
+
 	it('shows the progress of a migration in progress', () => {
 		render(
 			<Migrations

@@ -176,6 +176,17 @@ public class CMSMigrationUtil {
 		return group.getDescriptiveName(themeDisplay.getLocale());
 	}
 
+	private static boolean _isDryRun(BackgroundTask backgroundTask) {
+		Map<String, Serializable> taskContextMap =
+			backgroundTask.getTaskContextMap();
+
+		if (taskContextMap == null) {
+			return false;
+		}
+
+		return MapUtil.getBoolean(taskContextMap, "dryRun");
+	}
+
 	private static JSONObject _toJSONObject(
 			BackgroundTask backgroundTask,
 			DepotEntryLocalService depotEntryLocalService,
@@ -209,6 +220,8 @@ public class CMSMigrationUtil {
 				))
 		).put(
 			"createDate", dateTimeFormat.format(backgroundTask.getCreateDate())
+		).put(
+			"dryRun", _isDryRun(backgroundTask)
 		).put(
 			"errors",
 			JSONFactoryUtil.createJSONArray(cmsMigrationReport.getErrors())

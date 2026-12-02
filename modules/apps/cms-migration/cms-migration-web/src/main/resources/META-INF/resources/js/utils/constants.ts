@@ -45,4 +45,10 @@ export const MIGRATION_OPTIONS: IMigrationCheckbox[] = [
 		label: Liferay.Language.get('cms-migration-skip-unchanged-entries'),
 		name: 'skipUnchangedEntries',
 	},
+	{
+		defaultChecked: false,
+		help: Liferay.Language.get('cms-migration-dry-run-help'),
+		label: Liferay.Language.get('cms-migration-dry-run'),
+		name: 'dryRun',
+	},
 ];

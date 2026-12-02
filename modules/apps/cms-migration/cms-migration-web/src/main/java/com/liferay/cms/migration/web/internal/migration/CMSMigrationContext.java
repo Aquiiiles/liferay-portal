@@ -39,16 +39,18 @@ import java.util.function.Consumer;
 public class CMSMigrationContext {
 
 	public CMSMigrationContext(
-		DepotEntry depotEntry, Group depotGroup, boolean migrateBlogsEntries,
-		boolean migrateFileEntries, boolean migrateJournalArticles,
-		boolean migrateObjectEntries, boolean migrateRepeatableFields,
-		CMSMigrationReport cmsMigrationReport, boolean rewritePages,
-		ServiceContext serviceContext, boolean skipUnchangedEntries,
-		Group sourceGroup, Consumer<String> statusConsumer,
-		String[] titleObjectFieldNames, long userId) {
+		DepotEntry depotEntry, Group depotGroup, boolean dryRun,
+		boolean migrateBlogsEntries, boolean migrateFileEntries,
+		boolean migrateJournalArticles, boolean migrateObjectEntries,
+		boolean migrateRepeatableFields, CMSMigrationReport cmsMigrationReport,
+		boolean rewritePages, ServiceContext serviceContext,
+		boolean skipUnchangedEntries, Group sourceGroup,
+		Consumer<String> statusConsumer, String[] titleObjectFieldNames,
+		long userId) {
 
 		_depotEntry = depotEntry;
 		_depotGroup = depotGroup;
+		_dryRun = dryRun;
 		_migrateBlogsEntries = migrateBlogsEntries;
 		_migrateFileEntries = migrateFileEntries;
 		_migrateJournalArticles = migrateJournalArticles;
@@ -297,6 +299,10 @@ public class CMSMigrationContext {
 		return _userId;
 	}
 
+	public boolean isDryRun() {
+		return _dryRun;
+	}
+
 	public boolean isMigrateBlogsEntries() {
 		return _migrateBlogsEntries;
 	}
@@ -359,6 +365,7 @@ public class CMSMigrationContext {
 		new LinkedHashMap<>();
 	private final DepotEntry _depotEntry;
 	private final Group _depotGroup;
+	private final boolean _dryRun;
 	private UnsafeFunction<FileEntry, ObjectEntry, PortalException>
 		_fileEntryResolverUnsafeFunction;
 	private final Map<Long, Long> _informationTemplateEntryIds =

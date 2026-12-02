@@ -544,6 +544,53 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 	}
 
 	@Test
+	public void testExecuteWithDryRun() throws Exception {
+		_addFileEntry(StringPool.BLANK);
+
+		JournalTestUtil.addArticle(
+			_group.getGroupId(),
+			JournalFolderConstants.DEFAULT_PARENT_FOLDER_ID);
+
+		_assertSuccessful(
+			_execute(
+				HashMapBuilder.<String, Serializable>put(
+					"depotEntryId", _depotEntry.getDepotEntryId()
+				).put(
+					"dryRun", true
+				).put(
+					"migrateFileEntries", true
+				).put(
+					"migrateJournalArticles", true
+				).put(
+					"rewritePages", true
+				).put(
+					"sourceGroupId", _group.getGroupId()
+				).build()));
+
+		Assert.assertNull(
+			_depotEntryGroupRelLocalService.
+				fetchDepotEntryGroupRelByDepotEntryIdToGroupId(
+					_depotEntry.getDepotEntryId(), _group.getGroupId()));
+		Assert.assertEquals(
+			_originalObjectDefinitionIds, _getObjectDefinitionIds());
+
+		_assertSuccessful(
+			_execute(
+				HashMapBuilder.<String, Serializable>put(
+					"dryRun", true
+				).put(
+					"migrateFileEntries", true
+				).put(
+					"migrateJournalArticles", true
+				).put(
+					"sourceGroupId", _group.getGroupId()
+				).build()));
+
+		Assert.assertEquals(
+			_originalObjectDefinitionIds, _getObjectDefinitionIds());
+	}
+
+	@Test
 	public void testExecuteWithEditPages() throws Exception {
 		JournalArticle journalArticle = JournalTestUtil.addArticle(
 			_group.getGroupId(),

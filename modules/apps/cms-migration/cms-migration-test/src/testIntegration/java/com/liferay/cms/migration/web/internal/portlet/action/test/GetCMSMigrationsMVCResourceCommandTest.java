@@ -31,6 +31,7 @@ import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
+import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.TimeZoneUtil;
 import com.liferay.portal.kernel.util.WebKeys;
@@ -41,8 +42,10 @@ import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
 import jakarta.portlet.PortletException;
 
 import java.io.ByteArrayOutputStream;
+import java.io.Serializable;
 
 import java.util.Date;
+import java.util.Map;
 
 import org.junit.Assert;
 import org.junit.Before;
@@ -74,23 +77,26 @@ public class GetCMSMigrationsMVCResourceCommandTest {
 	public void testServeResource() throws Exception {
 		_completedBackgroundTask = _addBackgroundTask(
 			_company.getCompanyId(), true, _company.getGroupId(),
-			BackgroundTaskConstants.STATUS_SUCCESSFUL,
+			BackgroundTaskConstants.STATUS_SUCCESSFUL, null,
 			"com.liferay.cms.migration.web.internal.background.task." +
 				"CMSMigrationBackgroundTaskExecutor");
 		_inProgressBackgroundTask = _addBackgroundTask(
 			_company.getCompanyId(), false, _company.getGroupId(),
 			BackgroundTaskConstants.STATUS_IN_PROGRESS,
+			HashMapBuilder.<String, Serializable>put(
+				"dryRun", true
+			).build(),
 			"com.liferay.cms.migration.web.internal.background.task." +
 				"CMSMigrationBackgroundTaskExecutor");
 
 		_otherCompanyBackgroundTask = _addBackgroundTask(
 			RandomTestUtil.randomLong(), false, RandomTestUtil.randomLong(),
-			BackgroundTaskConstants.STATUS_IN_PROGRESS,
+			BackgroundTaskConstants.STATUS_IN_PROGRESS, null,
 			"com.liferay.cms.migration.web.internal.background.task." +
 				"CMSMigrationBackgroundTaskExecutor");
 		_otherExecutorBackgroundTask = _addBackgroundTask(
 			_company.getCompanyId(), false, _company.getGroupId(),
-			BackgroundTaskConstants.STATUS_IN_PROGRESS,
+			BackgroundTaskConstants.STATUS_IN_PROGRESS, null,
 			RandomTestUtil.randomString());
 
 		BackgroundTaskStatus backgroundTaskStatus =
@@ -109,6 +115,7 @@ public class GetCMSMigrationsMVCResourceCommandTest {
 				_completedBackgroundTask, migrationsJSONArray);
 
 			Assert.assertTrue(jsonObject.getBoolean("completed"));
+			Assert.assertFalse(jsonObject.getBoolean("dryRun"));
 			Assert.assertFalse(jsonObject.getBoolean("inProgress"));
 			Assert.assertTrue(jsonObject.getBoolean("successful"));
 
@@ -116,6 +123,7 @@ public class GetCMSMigrationsMVCResourceCommandTest {
 				_inProgressBackgroundTask, migrationsJSONArray);
 
 			Assert.assertFalse(jsonObject.getBoolean("completed"));
+			Assert.assertTrue(jsonObject.getBoolean("dryRun"));
 			Assert.assertTrue(jsonObject.getBoolean("inProgress"));
 			Assert.assertEquals(itemTitle, jsonObject.getString("itemTitle"));
 			Assert.assertFalse(jsonObject.getBoolean("successful"));
@@ -159,6 +167,7 @@ public class GetCMSMigrationsMVCResourceCommandTest {
 
 	private BackgroundTask _addBackgroundTask(
 			long companyId, boolean completed, long groupId, int status,
+			Map<String, Serializable> taskContextMap,
 			String taskExecutorClassName)
 		throws Exception {
 
@@ -172,6 +181,7 @@ public class GetCMSMigrationsMVCResourceCommandTest {
 		backgroundTask.setCreateDate(new Date());
 		backgroundTask.setName(RandomTestUtil.randomString());
 		backgroundTask.setTaskExecutorClassName(taskExecutorClassName);
+		backgroundTask.setTaskContextMap(taskContextMap);
 		backgroundTask.setCompleted(completed);
 		backgroundTask.setStatus(status);
 

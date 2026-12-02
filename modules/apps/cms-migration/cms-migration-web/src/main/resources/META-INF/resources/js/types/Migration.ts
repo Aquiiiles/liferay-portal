@@ -10,6 +10,7 @@ export interface IMigration {
 	completed: boolean;
 	counts: {label: string; value: number}[];
 	createDate: string;
+	dryRun: boolean;
 	errors: string[];
 	inProgress: boolean;
 	itemTitle?: string;

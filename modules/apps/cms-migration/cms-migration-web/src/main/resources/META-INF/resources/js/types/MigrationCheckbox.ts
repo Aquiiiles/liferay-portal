@@ -4,6 +4,7 @@
  */
 
 export type MigrationCheckboxName =
+	| 'dryRun'
 	| 'migrateBlogsEntries'
 	| 'migrateFileEntries'
 	| 'migrateJournalArticles'
