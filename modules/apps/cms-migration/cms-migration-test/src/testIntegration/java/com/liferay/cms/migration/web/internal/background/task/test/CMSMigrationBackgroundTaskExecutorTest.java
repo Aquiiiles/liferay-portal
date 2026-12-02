@@ -777,6 +777,45 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 	}
 
 	@Test
+	public void testExecuteWithDryRunAndMissingFileEntryContent()
+		throws Exception {
+
+		FileEntry fileEntry = _addFileEntry(StringPool.BLANK);
+
+		DLFileEntry dlFileEntry = (DLFileEntry)fileEntry.getModel();
+
+		DLStoreUtil.deleteFile(
+			dlFileEntry.getCompanyId(), dlFileEntry.getDataRepositoryId(),
+			dlFileEntry.getName());
+
+		BackgroundTaskResult backgroundTaskResult = _execute(
+			HashMapBuilder.<String, Serializable>put(
+				"dryRun", true
+			).put(
+				"migrateFileEntries", true
+			).put(
+				"sourceGroupId", _group.getGroupId()
+			).build());
+
+		Assert.assertEquals(
+			BackgroundTaskConstants.STATUS_COMPLETED_WITH_ERRORS,
+			backgroundTaskResult.getStatus());
+
+		Assert.assertEquals(
+			_originalObjectDefinitionIds, _getObjectDefinitionIds());
+
+		String errorsJSON = _getErrorsJSON(backgroundTaskResult);
+
+		Assert.assertTrue(
+			errorsJSON,
+			errorsJSON.contains(
+				"Unable to migrate the document " + fileEntry.getTitle()));
+
+		Assert.assertEquals(
+			_getErrorsJSON(_execute(_group.getGroupId(), false)), errorsJSON);
+	}
+
+	@Test
 	public void testExecuteWithEditPages() throws Exception {
 		JournalArticle journalArticle = JournalTestUtil.addArticle(
 			_group.getGroupId(),
@@ -5452,6 +5491,15 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 		sb.append("</dynamic-element>");
 
 		return sb.toString();
+	}
+
+	private String _getErrorsJSON(BackgroundTaskResult backgroundTaskResult)
+		throws Exception {
+
+		JSONObject jsonObject = JSONFactoryUtil.createJSONObject(
+			backgroundTaskResult.getStatusMessage());
+
+		return String.valueOf(jsonObject.getJSONArray("errors"));
 	}
 
 	private String _getFileEntryData(FileEntry fileEntry) {

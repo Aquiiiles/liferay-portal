@@ -441,7 +441,7 @@ public class FileEntryMigrator {
 
 	private void _plan(
 			CMSMigrationContext cmsMigrationContext, DLFileEntry dlFileEntry)
-		throws PortalException {
+		throws Exception {
 
 		if (Objects.equals(
 				dlFileEntry.getMimeType(),
@@ -455,6 +455,15 @@ public class FileEntryMigrator {
 			cmsMigrationContext,
 			_dlFileEntryTypeLocalService.fetchDLFileEntryType(
 				dlFileEntry.getFileEntryTypeId()));
+
+		FileEntry fileEntry = _dlAppLocalService.getFileEntry(
+			dlFileEntry.getFileEntryId());
+
+		FileVersion fileVersion = fileEntry.getFileVersion();
+
+		InputStream inputStream = fileVersion.getContentStream(false);
+
+		inputStream.close();
 	}
 
 	private static final int _BATCH_SIZE = 100;
