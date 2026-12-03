@@ -4065,12 +4065,12 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 	public void testExecuteWithRewritePagesAndPhaseStatusMessages()
 		throws Exception {
 
-		List<String> phases = new ArrayList<>();
-
 		Bundle bundle = FrameworkUtil.getBundle(
 			CMSMigrationBackgroundTaskExecutorTest.class);
 
 		BundleContext bundleContext = bundle.getBundleContext();
+
+		List<String> phases = new ArrayList<>();
 
 		ServiceRegistration<MessageBusInterceptor> serviceRegistration =
 			bundleContext.registerService(
