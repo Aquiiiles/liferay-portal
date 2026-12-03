@@ -168,14 +168,18 @@ public class JournalTemplateScriptRewriterTest {
 			journalTemplateScriptRewriter.rewrite(
 				ddmForm, Collections.emptyMap(), null, 1,
 				(ddmFormField, objectDefinitionId) -> {
-					String name = ddmFormField.getFieldReference();
+					String fieldReference = ddmFormField.getFieldReference();
 
-					if (name.equals("bullet") && (objectDefinitionId == 2)) {
+					if (fieldReference.equals("bullet") &&
+						(objectDefinitionId == 2)) {
+
 						return new RepeatableGroup(
 							3, "cardsBullet", "/c/cardgroups");
 					}
 
-					if (name.equals("cards") && (objectDefinitionId == 1)) {
+					if (fieldReference.equals("cards") &&
+						(objectDefinitionId == 1)) {
+
 						return new RepeatableGroup(
 							2, "structureCards", "/c/structures");
 					}

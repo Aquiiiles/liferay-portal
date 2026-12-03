@@ -92,7 +92,7 @@ public class JournalTemplateScriptRewriter {
 				unsupportedNames);
 		}
 
-		String pathPattern = _getPathPattern(fieldSetNames);
+		String pathRegex = _getPathRegex(fieldSetNames);
 
 		for (Map.Entry<String, DDMFormField> entry : ddmFormFields.entrySet()) {
 			String name = entry.getKey();
@@ -108,12 +108,11 @@ public class JournalTemplateScriptRewriter {
 
 				script = _replaceAltAttribute(
 					_getDataExpression("ObjectField_" + altObjectFieldName),
-					name, pathPattern, script);
+					name, pathRegex, script);
 			}
 
 			String newScript = _replaceData(
-				_getDataExpression(entry.getValue()), name, pathPattern,
-				script);
+				_getDataExpression(entry.getValue()), name, pathRegex, script);
 
 			if (!newScript.equals(script) &&
 				_changedBusinessTypes.contains(
@@ -218,8 +217,8 @@ public class JournalTemplateScriptRewriter {
 	}
 
 	private void _addRepeatableGroupAliases(
-		String expression, RepeatableGroupNode repeatableGroupNode,
-		Queue<Map.Entry<String, RepeatableGroupNode>> queue, String script,
+		String expression, Queue<Map.Entry<String, RepeatableGroupNode>> queue,
+		RepeatableGroupNode repeatableGroupNode, String script,
 		Set<String> visitedKeys) {
 
 		Pattern pattern = Pattern.compile(
@@ -497,7 +496,7 @@ public class JournalTemplateScriptRewriter {
 		return _getDataExpression(dataExpression, ddmFormField);
 	}
 
-	private String _getPathPattern(Set<String> fieldSetNames) {
+	private String _getPathRegex(Set<String> fieldSetNames) {
 		if (fieldSetNames.isEmpty()) {
 			return StringPool.BLANK;
 		}
@@ -554,7 +553,7 @@ public class JournalTemplateScriptRewriter {
 	}
 
 	private String _replaceAltAttribute(
-		String altExpression, String name, String pathPattern, String script) {
+		String altExpression, String name, String pathRegex, String script) {
 
 		if (_isNotVariableName(name)) {
 			return script;
@@ -562,20 +561,20 @@ public class JournalTemplateScriptRewriter {
 
 		return script.replaceAll(
 			StringBundler.concat(
-				"(?<![\\w.\"'])", pathPattern, Pattern.quote(name),
-				_ALT_ATTRIBUTE_PATTERN),
+				"(?<![\\w.\"'])", pathRegex, Pattern.quote(name),
+				_REGEX_ALT_ATTRIBUTE),
 			Matcher.quoteReplacement(altExpression));
 	}
 
 	private String _replaceData(
-		String dataExpression, String name, String pathPattern, String script) {
+		String dataExpression, String name, String pathRegex, String script) {
 
 		String replacement = Matcher.quoteReplacement(dataExpression);
 
 		script = script.replaceAll(
 			StringBundler.concat(
 				"\\.vars\\[\\s*[\"']", Pattern.quote(name), "[\"']\\s*\\]",
-				_DATA_PATTERN),
+				_REGEX_DATA),
 			replacement);
 
 		if (_isNotVariableName(name)) {
@@ -584,8 +583,7 @@ public class JournalTemplateScriptRewriter {
 
 		return script.replaceAll(
 			StringBundler.concat(
-				"(?<![\\w.\"'])", pathPattern, Pattern.quote(name),
-				_DATA_PATTERN),
+				"(?<![\\w.\"'])", pathRegex, Pattern.quote(name), _REGEX_DATA),
 			replacement);
 	}
 
@@ -623,11 +621,11 @@ public class JournalTemplateScriptRewriter {
 		RepeatableGroupNode repeatableGroupNode, Result result, String script,
 		Set<String> visitedKeys) {
 
-		String aliasPattern = "(?<![\\w.\"'])" + Pattern.quote(alias);
+		String aliasRegex = "(?<![\\w.\"'])" + Pattern.quote(alias);
 
 		String prefix = StringBundler.concat(
-			aliasPattern, "\\.",
-			_getPathPattern(repeatableGroupNode._fieldSetNames));
+			aliasRegex, "\\.",
+			_getPathRegex(repeatableGroupNode._fieldSetNames));
 
 		for (Map.Entry<String, RepeatableGroupNode> entry :
 				repeatableGroupNode._nestedRepeatableGroupNodes.entrySet()) {
@@ -642,11 +640,11 @@ public class JournalTemplateScriptRewriter {
 
 			script = script.replaceAll(
 				StringBundler.concat(
-					prefix, Pattern.quote(entry.getKey()), _SIBLINGS_PATTERN),
+					prefix, Pattern.quote(entry.getKey()), _REGEX_SIBLINGS),
 				Matcher.quoteReplacement(expression));
 
 			_addRepeatableGroupAliases(
-				expression, nestedRepeatableGroupNode, queue, script,
+				expression, queue, nestedRepeatableGroupNode, script,
 				visitedKeys);
 		}
 
@@ -667,11 +665,11 @@ public class JournalTemplateScriptRewriter {
 		for (Map.Entry<String, DDMFormField> entry :
 				itemDDMFormFields.entrySet()) {
 
-			String itemPattern = aliasPattern;
+			String itemRegex = aliasRegex;
 			String name = entry.getKey();
 
 			if (!name.isEmpty()) {
-				itemPattern = prefix + Pattern.quote(name);
+				itemRegex = prefix + Pattern.quote(name);
 			}
 
 			DDMFormField itemDDMFormField = entry.getValue();
@@ -682,14 +680,14 @@ public class JournalTemplateScriptRewriter {
 					itemDDMFormField));
 
 			script = script.replaceAll(
-				itemPattern + _ALT_ATTRIBUTE_PATTERN,
+				itemRegex + _REGEX_ALT_ATTRIBUTE,
 				Matcher.quoteReplacement("((" + reference + "Alt)!\"\")"));
 			script = script.replaceAll(
-				itemPattern + _FILE_ENTRY_ID_ATTRIBUTE_PATTERN,
+				itemRegex + _REGEX_FILE_ENTRY_ID_ATTRIBUTE,
 				Matcher.quoteReplacement("((" + reference + ".id?c)!\"\")"));
 
 			String newScript = script.replaceAll(
-				itemPattern + _DATA_PATTERN,
+				itemRegex + _REGEX_DATA,
 				Matcher.quoteReplacement(
 					_getItemDataExpression(alias, itemDDMFormField)));
 
@@ -706,7 +704,7 @@ public class JournalTemplateScriptRewriter {
 		}
 
 		Pattern pattern = Pattern.compile(
-			aliasPattern + "((?:\\.[A-Za-z_]\\w*)+)\\(");
+			aliasRegex + "((?:\\.[A-Za-z_]\\w*)+)\\(");
 
 		Matcher matcher = pattern.matcher(script);
 
@@ -749,7 +747,7 @@ public class JournalTemplateScriptRewriter {
 			String newScript = script.replaceAll(
 				StringBundler.concat(
 					"(?<![\\w.\"'])(?:[A-Za-z_]\\w*\\.)*", Pattern.quote(name),
-					_SIBLINGS_PATTERN),
+					_REGEX_SIBLINGS),
 				itemsVariableName);
 
 			if (newScript.equals(script)) {
@@ -788,7 +786,7 @@ public class JournalTemplateScriptRewriter {
 				"pageSize=-1\").items)![])?sort_by(\"id\") />\n");
 
 			_addRepeatableGroupAliases(
-				itemsVariableName, repeatableGroupNode, queue, script,
+				itemsVariableName, queue, repeatableGroupNode, script,
 				visitedKeys);
 		}
 
@@ -803,16 +801,16 @@ public class JournalTemplateScriptRewriter {
 		return script;
 	}
 
-	private static final String _ALT_ATTRIBUTE_PATTERN =
+	private static final String _REGEX_ALT_ATTRIBUTE =
 		"\\.getAttribute\\(\\s*[\"']alt[\"']\\s*\\)";
 
-	private static final String _DATA_PATTERN =
+	private static final String _REGEX_DATA =
 		"\\.(?:getData\\(\\)|data(?![\\w(]))";
 
-	private static final String _FILE_ENTRY_ID_ATTRIBUTE_PATTERN =
+	private static final String _REGEX_FILE_ENTRY_ID_ATTRIBUTE =
 		"\\.getAttribute\\(\\s*[\"']fileEntryId[\"']\\s*\\)";
 
-	private static final String _SIBLINGS_PATTERN =
+	private static final String _REGEX_SIBLINGS =
 		"\\.(?:getSiblings\\(\\)|siblings(?![\\w(]))";
 
 	private static final Set<String> _changedBusinessTypes = Set.of(
