@@ -245,7 +245,11 @@ public class ObjectEntryWriter {
 			externalReferenceCode, depotGroupId,
 			objectDefinition.getObjectDefinitionId());
 
+		boolean newObjectEntry = false;
+
 		if (objectEntry == null) {
+			newObjectEntry = true;
+
 			objectEntry = _objectEntryLocalService.addObjectEntry(
 				depotGroupId, serviceContext.getUserId(),
 				objectDefinition.getObjectDefinitionId(), objectEntryFolderId,
@@ -286,15 +290,11 @@ public class ObjectEntryWriter {
 
 		objectEntry = _objectEntryLocalService.updateObjectEntry(objectEntry);
 
-		long groupId = cmsMigrationContext.getSourceGroupId();
-
-		if (assetEntry != null) {
-			groupId = assetEntry.getGroupId();
+		if (newObjectEntry) {
+			_resourcePermissionMigrator.migrate(
+				cmsMigrationContext, className, classPK, objectDefinition,
+				objectEntry);
 		}
-
-		_resourcePermissionMigrator.migrate(
-			cmsMigrationContext, className, classPK, groupId, objectDefinition,
-			objectEntry);
 
 		cmsMigrationContext.addObjectEntry(className, classPK, objectEntry);
 

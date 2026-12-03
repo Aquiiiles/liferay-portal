@@ -43,7 +43,7 @@ public class ResourcePermissionMigrator {
 
 	public void migrate(
 			CMSMigrationContext cmsMigrationContext, String className,
-			long classPK, long groupId, ObjectDefinition objectDefinition,
+			long classPK, ObjectDefinition objectDefinition,
 			ObjectEntry objectEntry)
 		throws PortalException {
 
@@ -60,13 +60,6 @@ public class ResourcePermissionMigrator {
 			actionIds, className, classPK, companyId, ownerRole.getRoleId());
 
 		Role guestRole = _getRole(companyId, RoleConstants.GUEST);
-
-		if (roleIdsToActionIds.equals(
-				_getDefaultRoleIdsToActionIds(
-					actionIds, className, groupId, guestRole.getRoleId()))) {
-
-			return;
-		}
 
 		Map<Long, String[]> objectEntryRoleIdsToActionIds = new HashMap<>();
 
@@ -120,28 +113,6 @@ public class ResourcePermissionMigrator {
 			companyId, objectDefinition.getClassName(),
 			ResourceConstants.SCOPE_INDIVIDUAL, primKey,
 			objectEntryRoleIdsToActionIds);
-	}
-
-	private Map<Long, Set<String>> _getDefaultRoleIdsToActionIds(
-			List<String> actionIds, String className, long groupId,
-			long guestRoleId)
-		throws PortalException {
-
-		Map<Long, Set<String>> roleIdsToActionIds = new HashMap<>();
-
-		Role defaultGroupRole = _roleLocalService.getDefaultGroupRole(groupId);
-
-		_putSupportedActionIds(
-			actionIds,
-			ResourceActionsUtil.getModelResourceGroupDefaultActions(className),
-			defaultGroupRole.getRoleId(), roleIdsToActionIds);
-
-		_putSupportedActionIds(
-			actionIds,
-			ResourceActionsUtil.getModelResourceGuestDefaultActions(className),
-			guestRoleId, roleIdsToActionIds);
-
-		return roleIdsToActionIds;
 	}
 
 	private Role _getObjectEntryRole(Role role) throws PortalException {
