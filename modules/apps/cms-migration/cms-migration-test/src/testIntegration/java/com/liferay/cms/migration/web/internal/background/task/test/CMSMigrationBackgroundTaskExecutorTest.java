@@ -92,6 +92,7 @@ import com.liferay.portal.configuration.test.util.ConfigurationTestUtil;
 import com.liferay.portal.kernel.backgroundtask.BackgroundTask;
 import com.liferay.portal.kernel.backgroundtask.BackgroundTaskExecutor;
 import com.liferay.portal.kernel.backgroundtask.BackgroundTaskResult;
+import com.liferay.portal.kernel.backgroundtask.BackgroundTaskThreadLocal;
 import com.liferay.portal.kernel.backgroundtask.constants.BackgroundTaskConstants;
 import com.liferay.portal.kernel.dao.orm.DynamicQuery;
 import com.liferay.portal.kernel.dao.orm.ProjectionFactoryUtil;
@@ -102,6 +103,8 @@ import com.liferay.portal.kernel.json.JSONFactoryUtil;
 import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.language.LanguageUtil;
+import com.liferay.portal.kernel.messaging.DestinationNames;
+import com.liferay.portal.kernel.messaging.MessageBusInterceptor;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.GroupConstants;
 import com.liferay.portal.kernel.model.Layout;
@@ -206,6 +209,11 @@ import org.junit.ClassRule;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+
+import org.osgi.framework.Bundle;
+import org.osgi.framework.BundleContext;
+import org.osgi.framework.FrameworkUtil;
+import org.osgi.framework.ServiceRegistration;
 
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -4051,6 +4059,53 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 			"ddmTemplate__ddmTemplate_" +
 				migratedTemplateEntry.getTemplateEntryId(),
 			elementHTMLJSONObject.getString("fieldId"));
+	}
+
+	@Test
+	public void testExecuteWithRewritePagesAndPhaseStatusMessages()
+		throws Exception {
+
+		List<String> phases = new ArrayList<>();
+
+		Bundle bundle = FrameworkUtil.getBundle(
+			CMSMigrationBackgroundTaskExecutorTest.class);
+
+		BundleContext bundleContext = bundle.getBundleContext();
+
+		ServiceRegistration<MessageBusInterceptor> serviceRegistration =
+			bundleContext.registerService(
+				MessageBusInterceptor.class,
+				(messageBus, destinationName, message) -> {
+					if (Objects.equals(
+							destinationName,
+							DestinationNames.BACKGROUND_TASK_STATUS) &&
+						Objects.equals(
+							message.getString("messageType"), "phase")) {
+
+						phases.add(message.getString("phase"));
+					}
+
+					return false;
+				},
+				null);
+
+		try (SafeCloseable safeCloseable =
+				BackgroundTaskThreadLocal.setBackgroundTaskIdWithSafeCloseable(
+					RandomTestUtil.randomLong())) {
+
+			_assertSuccessful(_execute(_group.getGroupId(), true));
+		}
+		finally {
+			serviceRegistration.unregister();
+		}
+
+		Assert.assertEquals(
+			Arrays.asList(
+				"folders", "file-entries", "journal-articles", "templates",
+				"blogs-entries", "display-page-templates", "pages",
+				"navigation-menu-items", "templates", "widget-templates",
+				"cleanup"),
+			phases);
 	}
 
 	@Test
