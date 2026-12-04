@@ -111,6 +111,13 @@ public class JournalTemplateScriptRewriter {
 					name, pathRegex, script);
 			}
 
+			String objectFieldName =
+				CMSMigrationDDMFormFieldUtil.getObjectFieldName(
+					entry.getValue());
+
+			script = _replaceExistsOperator(
+				name, pathRegex, script, "ObjectField_" + objectFieldName);
+
 			String newScript = _replaceData(
 				_getDataExpression(entry.getValue()), name, pathRegex, script);
 
@@ -224,7 +231,7 @@ public class JournalTemplateScriptRewriter {
 		Pattern pattern = Pattern.compile(
 			StringBundler.concat(
 				"<#list\\s+", Pattern.quote(expression),
-				"\\s+as\\s+([A-Za-z_]\\w*)"));
+				"\\s+as\\s+([\\p{L}_][\\p{L}\\p{N}_]*)"));
 
 		Matcher matcher = pattern.matcher(script);
 
@@ -265,6 +272,13 @@ public class JournalTemplateScriptRewriter {
 					DDMFormFieldTypeConstants.FIELDSET)) {
 
 			fieldSetNames.add(name);
+
+			DDMFormField mainDDMFormField = _getMainDDMFormField(ddmFormField);
+
+			if (mainDDMFormField != null) {
+				fieldSetNames.add(mainDDMFormField.getFieldReference());
+			}
+
 			unsupportedNames.add(name);
 		}
 
@@ -319,6 +333,14 @@ public class JournalTemplateScriptRewriter {
 					DDMFormFieldTypeConstants.FIELDSET)) {
 
 				repeatableGroupNode._fieldSetNames.add(name);
+
+				DDMFormField mainDDMFormField = _getMainDDMFormField(
+					ddmFormField);
+
+				if (mainDDMFormField != null) {
+					repeatableGroupNode._fieldSetNames.add(
+						mainDDMFormField.getFieldReference());
+				}
 			}
 			else {
 				repeatableGroupNode._itemDDMFormFields.put(name, ddmFormField);
@@ -496,6 +518,48 @@ public class JournalTemplateScriptRewriter {
 		return _getDataExpression(dataExpression, ddmFormField);
 	}
 
+	private DDMFormField _getMainDDMFormField(DDMFormField ddmFormField) {
+		String name = ddmFormField.getFieldReference();
+
+		if (!Objects.equals(
+				ddmFormField.getType(), DDMFormFieldTypeConstants.FIELDSET) ||
+			!name.endsWith("FieldSet")) {
+
+			return null;
+		}
+
+		String mainName = name.substring(0, name.lastIndexOf("FieldSet"));
+
+		for (DDMFormField nestedDDMFormField :
+				ddmFormField.getNestedDDMFormFields()) {
+
+			if (Objects.equals(
+					nestedDDMFormField.getFieldReference(), mainName) &&
+				!Objects.equals(
+					nestedDDMFormField.getType(),
+					DDMFormFieldTypeConstants.FIELDSET)) {
+
+				return nestedDDMFormField;
+			}
+		}
+
+		return null;
+	}
+
+	private String _getNameRegex(DDMFormField ddmFormField) {
+		String nameRegex = Pattern.quote(ddmFormField.getFieldReference());
+
+		DDMFormField mainDDMFormField = _getMainDDMFormField(ddmFormField);
+
+		if (mainDDMFormField == null) {
+			return nameRegex;
+		}
+
+		return StringBundler.concat(
+			"(?:", nameRegex, StringPool.PIPE,
+			Pattern.quote(mainDDMFormField.getFieldReference()), ")");
+	}
+
 	private String _getPathRegex(Set<String> fieldSetNames) {
 		if (fieldSetNames.isEmpty()) {
 			return StringPool.BLANK;
@@ -537,7 +601,7 @@ public class JournalTemplateScriptRewriter {
 		}
 
 		Pattern pattern = Pattern.compile(
-			"(?<![\\w.\"'])" + Pattern.quote(name) + "(?![\\w\"'])");
+			_REGEX_BOUNDARY + Pattern.quote(name) + "(?![\\p{L}\\p{N}_\"'])");
 
 		Matcher matcher = pattern.matcher(script);
 
@@ -561,7 +625,7 @@ public class JournalTemplateScriptRewriter {
 
 		return script.replaceAll(
 			StringBundler.concat(
-				"(?<![\\w.\"'])", pathRegex, Pattern.quote(name),
+				_REGEX_BOUNDARY, pathRegex, Pattern.quote(name),
 				_REGEX_ALT_ATTRIBUTE),
 			Matcher.quoteReplacement(altExpression));
 	}
@@ -583,8 +647,23 @@ public class JournalTemplateScriptRewriter {
 
 		return script.replaceAll(
 			StringBundler.concat(
-				"(?<![\\w.\"'])", pathRegex, Pattern.quote(name), _REGEX_DATA),
+				_REGEX_BOUNDARY, pathRegex, Pattern.quote(name), _REGEX_DATA),
 			replacement);
+	}
+
+	private String _replaceExistsOperator(
+		String name, String pathRegex, String script, String variableName) {
+
+		if (_isNotVariableName(name)) {
+			return script;
+		}
+
+		return script.replaceAll(
+			StringBundler.concat(
+				_REGEX_BOUNDARY, pathRegex, Pattern.quote(name),
+				_REGEX_EXISTS_OPERATOR),
+			Matcher.quoteReplacement(
+				StringBundler.concat(".vars[", _quote(variableName), "]??")));
 	}
 
 	private String _replaceTokens(
@@ -621,7 +700,7 @@ public class JournalTemplateScriptRewriter {
 		RepeatableGroupNode repeatableGroupNode, Result result, String script,
 		Set<String> visitedKeys) {
 
-		String aliasRegex = "(?<![\\w.\"'])" + Pattern.quote(alias);
+		String aliasRegex = _REGEX_BOUNDARY + Pattern.quote(alias);
 
 		String prefix = StringBundler.concat(
 			aliasRegex, "\\.",
@@ -640,7 +719,9 @@ public class JournalTemplateScriptRewriter {
 
 			script = script.replaceAll(
 				StringBundler.concat(
-					prefix, Pattern.quote(entry.getKey()), _REGEX_SIBLINGS),
+					prefix,
+					_getNameRegex(nestedRepeatableGroupNode._ddmFormField),
+					_REGEX_SIBLINGS),
 				Matcher.quoteReplacement(expression));
 
 			_addRepeatableGroupAliases(
@@ -653,8 +734,14 @@ public class JournalTemplateScriptRewriter {
 
 		DDMFormField ddmFormField = repeatableGroupNode._ddmFormField;
 
-		if (!Objects.equals(
-				ddmFormField.getType(), DDMFormFieldTypeConstants.FIELDSET)) {
+		DDMFormField mainDDMFormField = _getMainDDMFormField(ddmFormField);
+
+		if (mainDDMFormField != null) {
+			itemDDMFormFields.put(StringPool.BLANK, mainDDMFormField);
+		}
+		else if (!Objects.equals(
+					ddmFormField.getType(),
+					DDMFormFieldTypeConstants.FIELDSET)) {
 
 			itemDDMFormFields.put(
 				StringPool.BLANK,
@@ -679,9 +766,16 @@ public class JournalTemplateScriptRewriter {
 				CMSMigrationDDMFormFieldUtil.getObjectFieldName(
 					itemDDMFormField));
 
+			if (!name.isEmpty()) {
+				script = script.replaceAll(
+					itemRegex + _REGEX_EXISTS_OPERATOR,
+					Matcher.quoteReplacement("(" + reference + ")??"));
+			}
+
 			script = script.replaceAll(
 				itemRegex + _REGEX_ALT_ATTRIBUTE,
 				Matcher.quoteReplacement("((" + reference + "Alt)!\"\")"));
+
 			script = script.replaceAll(
 				itemRegex + _REGEX_FILE_ENTRY_ID_ATTRIBUTE,
 				Matcher.quoteReplacement("((" + reference + ".id?c)!\"\")"));
@@ -704,7 +798,7 @@ public class JournalTemplateScriptRewriter {
 		}
 
 		Pattern pattern = Pattern.compile(
-			aliasRegex + "((?:\\.[A-Za-z_]\\w*)+)\\(");
+			aliasRegex + "((?:\\.[\\p{L}_][\\p{L}\\p{N}_]*)+)\\(");
 
 		Matcher matcher = pattern.matcher(script);
 
@@ -743,10 +837,12 @@ public class JournalTemplateScriptRewriter {
 			}
 
 			String itemsVariableName = name + "RepeatableGroupItems";
+			RepeatableGroupNode repeatableGroupNode = entry.getValue();
 
 			String newScript = script.replaceAll(
 				StringBundler.concat(
-					"(?<![\\w.\"'])(?:[A-Za-z_]\\w*\\.)*", Pattern.quote(name),
+					_REGEX_BOUNDARY, "(?:[\\p{L}_][\\p{L}\\p{N}_]*\\.)*",
+					_getNameRegex(repeatableGroupNode._ddmFormField),
 					_REGEX_SIBLINGS),
 				itemsVariableName);
 
@@ -755,8 +851,6 @@ public class JournalTemplateScriptRewriter {
 			}
 
 			script = newScript;
-
-			RepeatableGroupNode repeatableGroupNode = entry.getValue();
 
 			RepeatableGroup repeatableGroup =
 				repeatableGroupNode._repeatableGroup;
@@ -804,14 +898,18 @@ public class JournalTemplateScriptRewriter {
 	private static final String _REGEX_ALT_ATTRIBUTE =
 		"\\.getAttribute\\(\\s*[\"']alt[\"']\\s*\\)";
 
+	private static final String _REGEX_BOUNDARY = "(?<![\\p{L}\\p{N}_.\"'])";
+
 	private static final String _REGEX_DATA =
-		"\\.(?:getData\\(\\)|data(?![\\w(]))";
+		"\\.(?:getData\\(\\)|data(?![\\p{L}\\p{N}_(]))";
+
+	private static final String _REGEX_EXISTS_OPERATOR = "\\?\\?";
 
 	private static final String _REGEX_FILE_ENTRY_ID_ATTRIBUTE =
 		"\\.getAttribute\\(\\s*[\"']fileEntryId[\"']\\s*\\)";
 
 	private static final String _REGEX_SIBLINGS =
-		"\\.(?:getSiblings\\(\\)|siblings(?![\\w(]))";
+		"\\.(?:getSiblings\\(\\)|siblings(?![\\p{L}\\p{N}_(]))";
 
 	private static final Set<String> _changedBusinessTypes = Set.of(
 		ObjectFieldConstants.BUSINESS_TYPE_ATTACHMENT,
@@ -821,7 +919,7 @@ public class JournalTemplateScriptRewriter {
 	private static final Pattern _tokenPattern = Pattern.compile(
 		"(?<!@)@([a-z_]+)@(?!@)");
 	private static final Pattern _variableNamePattern = Pattern.compile(
-		"[A-Za-z_]\\w*");
+		"[\\p{L}_][\\p{L}\\p{N}_]*");
 
 	private final Set<String> _changedReservedVariableNames;
 	private final JournalArticleTagRewriter _journalArticleTagRewriter =

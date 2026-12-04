@@ -127,6 +127,91 @@ public class JournalTemplateScriptRewriterTest {
 	}
 
 	@Test
+	public void testRewriteNestedFields() throws Exception {
+		JournalTemplateScriptRewriter journalTemplateScriptRewriter =
+			new JournalTemplateScriptRewriter(new JSONFactoryImpl());
+
+		DDMForm ddmForm = new DDMForm();
+
+		DDMFormField headingFieldSetDDMFormField = _createDDMFormField(
+			"HeadingFieldSet", DDMFormFieldTypeConstants.FIELDSET);
+
+		headingFieldSetDDMFormField.addNestedDDMFormField(
+			_createDDMFormField("Heading", DDMFormFieldTypeConstants.TEXT));
+
+		DDMFormField subheadingFieldSetDDMFormField = _createDDMFormField(
+			"SubheadingFieldSet", DDMFormFieldTypeConstants.FIELDSET);
+
+		subheadingFieldSetDDMFormField.addNestedDDMFormField(
+			_createDDMFormField(
+				"Subheading", DDMFormFieldTypeConstants.RICH_TEXT));
+		subheadingFieldSetDDMFormField.addNestedDDMFormField(
+			_createDDMFormField("Url", DDMFormFieldTypeConstants.RICH_TEXT));
+
+		headingFieldSetDDMFormField.addNestedDDMFormField(
+			subheadingFieldSetDDMFormField);
+
+		ddmForm.addDDMFormField(headingFieldSetDDMFormField);
+
+		DDMFormField linkFieldSetDDMFormField = _createDDMFormField(
+			"LinkFieldSet", DDMFormFieldTypeConstants.FIELDSET);
+
+		linkFieldSetDDMFormField.setRepeatable(true);
+
+		linkFieldSetDDMFormField.addNestedDDMFormField(
+			_createDDMFormField("Link", DDMFormFieldTypeConstants.RICH_TEXT));
+		linkFieldSetDDMFormField.addNestedDDMFormField(
+			_createDDMFormField("Target", DDMFormFieldTypeConstants.RICH_TEXT));
+
+		ddmForm.addDDMFormField(linkFieldSetDDMFormField);
+
+		ddmForm.addDDMFormField(
+			_createDDMFormField(
+				"tamañoTitular", DDMFormFieldTypeConstants.RICH_TEXT));
+		ddmForm.addDDMFormField(
+			_createDDMFormField(
+				"Titular", DDMFormFieldTypeConstants.RICH_TEXT));
+
+		JournalTemplateScriptRewriter.Result result =
+			journalTemplateScriptRewriter.rewrite(
+				ddmForm, Collections.emptyMap(), null, 1,
+				(ddmFormField, objectDefinitionId) -> new RepeatableGroup(
+					2, "structureLinks", "/c/structures"),
+				StringBundler.concat(
+					"<#if Heading?? && Heading.getData()?has_content>",
+					"${Heading.getData()}</#if><#if Heading.Subheading??>",
+					"${Heading.Subheading.getData()}",
+					"${Heading.Subheading.Url.getData()}</#if>",
+					"<#list Link.getSiblings() as cur_Link>",
+					"<#if cur_Link.Target??>${cur_Link.Target.getData()}",
+					"</#if>${cur_Link.getData()}</#list>",
+					"<#assign size = tamañoTitular.getData()>",
+					"${Titular.getData()}"),
+				RandomTestUtil.randomString());
+
+		Assert.assertEquals(
+			StringBundler.concat(
+				"<#assign LinkFieldSetRepeatableGroupItems = ((restClient.",
+				"get(\"/c/structures/\" + .vars[\"ObjectEntry_objectEntryId\"",
+				"].getData() + \"/structureLinks?pageSize=-1\").items)![])",
+				"?sort_by(\"id\") />\n",
+				"<#if .vars[\"ObjectField_heading\"]?? && htmlUtil.escape(.",
+				"vars[\"ObjectField_heading\"].getData())?has_content>",
+				"${htmlUtil.escape(.vars[\"ObjectField_heading\"].getData())}",
+				"</#if><#if .vars[\"ObjectField_subheading\"]??>",
+				"${.vars[\"ObjectField_subheading\"].getData()}",
+				"${.vars[\"ObjectField_url\"].getData()}</#if>",
+				"<#list LinkFieldSetRepeatableGroupItems as cur_Link>",
+				"<#if (cur_Link.target)??>${((cur_Link.target)!\"\")}</#if>",
+				"${((cur_Link.link)!\"\")}</#list>",
+				"<#assign size = .vars[\"ObjectField_tamaoTitular\"].getData()",
+				">${.vars[\"ObjectField_titular\"].getData()}"),
+			result.getScript());
+		Assert.assertEquals(
+			Collections.emptySet(), result.getUnsupportedReferences());
+	}
+
+	@Test
 	public void testRewriteRepeatableGroups() throws Exception {
 		JournalTemplateScriptRewriter journalTemplateScriptRewriter =
 			new JournalTemplateScriptRewriter(new JSONFactoryImpl());
