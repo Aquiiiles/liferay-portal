@@ -243,6 +243,27 @@ public class JournalTemplateScriptRewriterTest {
 
 		ddmForm.addDDMFormField(cardsDDMFormField);
 
+		DDMFormField headerFieldSetDDMFormField = _createDDMFormField(
+			"headerFieldSet", DDMFormFieldTypeConstants.FIELDSET);
+
+		headerFieldSetDDMFormField.addNestedDDMFormField(
+			_createDDMFormField("header", DDMFormFieldTypeConstants.TEXT));
+
+		DDMFormField titleFieldSetDDMFormField = _createDDMFormField(
+			"titleFieldSet", DDMFormFieldTypeConstants.FIELDSET);
+
+		titleFieldSetDDMFormField.setRepeatable(true);
+
+		titleFieldSetDDMFormField.addNestedDDMFormField(
+			_createDDMFormField("title", DDMFormFieldTypeConstants.TEXT));
+		titleFieldSetDDMFormField.addNestedDDMFormField(
+			_createDDMFormField("url", DDMFormFieldTypeConstants.TEXT));
+
+		headerFieldSetDDMFormField.addNestedDDMFormField(
+			titleFieldSetDDMFormField);
+
+		ddmForm.addDDMFormField(headerFieldSetDDMFormField);
+
 		DDMFormField notesDDMFormField = _createDDMFormField(
 			"notes", DDMFormFieldTypeConstants.TEXT);
 
@@ -270,6 +291,13 @@ public class JournalTemplateScriptRewriterTest {
 							2, "structureCards", "/c/structures");
 					}
 
+					if (fieldReference.equals("titleFieldSet") &&
+						(objectDefinitionId == 1)) {
+
+						return new RepeatableGroup(
+							4, "structureTitle", "/c/structures");
+					}
+
 					return null;
 				},
 				StringBundler.concat(
@@ -283,7 +311,10 @@ public class JournalTemplateScriptRewriterTest {
 					"${cur_bullet.getData()}</#list>",
 					"${cur_cards.link.getFriendlyUrl()}</#list></#if>",
 					"<#list notes.getSiblings() as cur_notes>",
-					"${cur_notes.getData()}</#list>"),
+					"${cur_notes.getData()}</#list><#if header.title?? && ",
+					"header.title.getData()?has_content>",
+					"${header.title.getData()}${header.title.url.getData()}",
+					"</#if>"),
 				RandomTestUtil.randomString());
 
 		Assert.assertEquals(
@@ -296,7 +327,13 @@ public class JournalTemplateScriptRewriterTest {
 				"\"/c/structures/\" + .vars[\"ObjectEntry_objectEntryId\"].",
 				"getData() + \"/structureCards?nestedFields=cardsBullet&",
 				"nestedFieldsDepth=1&pageSize=-1\").items)![])?sort_by(",
-				"\"id\") />\n<#if cardsRepeatableGroupItems?has_content>",
+				"\"id\") />\n<#assign titleFieldSetRepeatableGroupItems = ",
+				"((restClient.get(\"/c/structures/\" + ",
+				".vars[\"ObjectEntry_objectEntryId\"].getData() + ",
+				"\"/structureTitle?pageSize=-1\").items)![])?sort_by(\"id\") ",
+				"/>\n<#assign titleFieldSetRepeatableGroupItem = ",
+				"(titleFieldSetRepeatableGroupItems?first)!{} />\n",
+				"<#if cardsRepeatableGroupItems?has_content>",
 				"<#list cardsRepeatableGroupItems as cur_cards>",
 				"${((cur_cards.body)!\"\")}${((cur_cards.button)!false)?c}",
 				"<img alt=\"${((cur_cards.imageAlt)!\"\")}\" ",
@@ -305,7 +342,13 @@ public class JournalTemplateScriptRewriterTest {
 				"cur_bullet>${htmlUtil.escape(((cur_bullet.bullet)!\"\"))}",
 				"</#list>${getLayoutFriendlyURL(((cur_cards.link)!\"\"))}",
 				"</#list></#if><#list notes.getSiblings() as cur_notes>",
-				"${cur_notes.getData()}</#list>"),
+				"${cur_notes.getData()}</#list>",
+				"<#if titleFieldSetRepeatableGroupItem?? && htmlUtil.escape(((",
+				"titleFieldSetRepeatableGroupItem.fieldTitle)!\"\"))",
+				"?has_content>${htmlUtil.escape(((",
+				"titleFieldSetRepeatableGroupItem.fieldTitle)!\"\"))}",
+				"${htmlUtil.escape(((titleFieldSetRepeatableGroupItem.url)",
+				"!\"\"))}</#if>"),
 			result.getScript());
 		Assert.assertEquals(
 			SetUtil.fromArray("notes"), result.getUnsupportedReferences());

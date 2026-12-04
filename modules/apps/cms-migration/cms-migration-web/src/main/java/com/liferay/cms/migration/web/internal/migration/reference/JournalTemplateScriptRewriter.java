@@ -611,6 +611,15 @@ public class JournalTemplateScriptRewriter {
 		return sb.toString();
 	}
 
+	private boolean _isListAlias(String name, String script) {
+		Pattern pattern = Pattern.compile(
+			"\\sas\\s+" + Pattern.quote(name) + "(?![\\p{L}\\p{N}_])");
+
+		Matcher matcher = pattern.matcher(script);
+
+		return matcher.find();
+	}
+
 	private boolean _isNotVariableName(String name) {
 		Matcher matcher = _variableNamePattern.matcher(name);
 
@@ -875,15 +884,24 @@ public class JournalTemplateScriptRewriter {
 				continue;
 			}
 
+			String itemVariableName = name + "RepeatableGroupItem";
 			String itemsVariableName = name + "RepeatableGroupItems";
+
 			RepeatableGroupNode repeatableGroupNode = entry.getValue();
 
+			String nameRegex = StringBundler.concat(
+				_REGEX_BOUNDARY, "(?:[\\p{L}_][\\p{L}\\p{N}_]*\\.)*",
+				_getNameRegex(repeatableGroupNode._ddmFormField));
+
 			String newScript = script.replaceAll(
-				StringBundler.concat(
-					_REGEX_BOUNDARY, "(?:[\\p{L}_][\\p{L}\\p{N}_]*\\.)*",
-					_getNameRegex(repeatableGroupNode._ddmFormField),
-					_REGEX_SIBLINGS),
-				itemsVariableName);
+				nameRegex + _REGEX_SIBLINGS, itemsVariableName);
+
+			String itemsScript = newScript;
+
+			if (!_isListAlias(name, newScript)) {
+				newScript = newScript.replaceAll(
+					nameRegex + "(?![\\p{L}\\p{N}_\"'])", itemVariableName);
+			}
 
 			if (newScript.equals(script)) {
 				continue;
@@ -921,6 +939,18 @@ public class JournalTemplateScriptRewriter {
 			_addRepeatableGroupAliases(
 				itemsVariableName, queue, repeatableGroupNode, script,
 				visitedKeys);
+
+			if (itemsScript.equals(script)) {
+				continue;
+			}
+
+			assignmentsSB.append("<#assign ");
+			assignmentsSB.append(itemVariableName);
+			assignmentsSB.append(" = (");
+			assignmentsSB.append(itemsVariableName);
+			assignmentsSB.append("?first)!{} />\n");
+
+			queue.add(Map.entry(itemVariableName, repeatableGroupNode));
 		}
 
 		Map.Entry<String, RepeatableGroupNode> entry = null;
