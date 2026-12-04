@@ -155,7 +155,7 @@ public class WidgetTemplateScriptRewriter {
 
 		for (String expression : expressions) {
 			Pattern pattern = Pattern.compile(
-				_BOUNDARY + Pattern.quote(expression) + "\\.(\\w+)\\(");
+				_REGEX_BOUNDARY + Pattern.quote(expression) + "\\.(\\w+)\\(");
 
 			Matcher matcher = pattern.matcher(script);
 
@@ -321,7 +321,7 @@ public class WidgetTemplateScriptRewriter {
 
 	private boolean _hasVariable(String script, String variableName) {
 		Pattern pattern = Pattern.compile(
-			_BOUNDARY_VARIABLE + Pattern.quote(variableName) + "(?!\\w)");
+			_REGEX_BOUNDARY_VARIABLE + Pattern.quote(variableName) + "(?!\\w)");
 
 		Matcher matcher = pattern.matcher(script);
 
@@ -351,7 +351,7 @@ public class WidgetTemplateScriptRewriter {
 
 		Pattern pattern = Pattern.compile(
 			StringBundler.concat(
-				_BOUNDARY_VARIABLE, Pattern.quote(matcher.group(1)),
+				_REGEX_BOUNDARY_VARIABLE, Pattern.quote(matcher.group(1)),
 				"\\s*\\?eval|(?:createJSONObject|looseDeserialize)\\(\\s*",
 				Pattern.quote(matcher.group(1)), "\\s*\\)"));
 
@@ -366,7 +366,7 @@ public class WidgetTemplateScriptRewriter {
 		StringBundler sb = new StringBundler();
 
 		Pattern pattern = Pattern.compile(
-			_BOUNDARY_VARIABLE + Pattern.quote(variableName) + "(?!\\w)");
+			_REGEX_BOUNDARY_VARIABLE + Pattern.quote(variableName) + "(?!\\w)");
 
 		int start = 0;
 
@@ -519,7 +519,7 @@ public class WidgetTemplateScriptRewriter {
 		for (String valuesVariableName : valuesVariableNames) {
 			Pattern pattern = Pattern.compile(
 				StringBundler.concat(
-					_BOUNDARY, Pattern.quote(valuesVariableName),
+					_REGEX_BOUNDARY, Pattern.quote(valuesVariableName),
 					"\\.(?:valueOf\\(\\s*", _REGEX_DYNAMIC_ELEMENT,
 					"\\s*\\)|selectSingleNode\\(\\s*", _REGEX_DYNAMIC_ELEMENT,
 					"\\s*\\)\\.(?:getStringValue|getText)\\(\\))"));
@@ -562,7 +562,8 @@ public class WidgetTemplateScriptRewriter {
 			script = sb.toString();
 
 			pattern = Pattern.compile(
-				_BOUNDARY + Pattern.quote(valuesVariableName) + "\\.(\\w+)\\(");
+				_REGEX_BOUNDARY + Pattern.quote(valuesVariableName) +
+					"\\.(\\w+)\\(");
 
 			matcher = pattern.matcher(script);
 
@@ -595,7 +596,7 @@ public class WidgetTemplateScriptRewriter {
 
 		Pattern pattern = Pattern.compile(
 			StringBundler.concat(
-				_BOUNDARY, "[A-Za-z_]\\w*\\.", methodNameRegex, "\\("));
+				_REGEX_BOUNDARY, "[A-Za-z_]\\w*\\.", methodNameRegex, "\\("));
 
 		Matcher matcher = pattern.matcher(script);
 
@@ -659,13 +660,15 @@ public class WidgetTemplateScriptRewriter {
 						replacementJSONObject.getString("to"),
 						_PLACEHOLDER_ENTRY, expression));
 
-				script = script.replaceAll(_BOUNDARY + Pattern.quote(from), to);
+				script = script.replaceAll(
+					_REGEX_BOUNDARY + Pattern.quote(from), to);
 
 				String propertyName = _getPropertyName(expression, from);
 
 				if (propertyName != null) {
 					script = script.replaceAll(
-						_BOUNDARY + Pattern.quote(propertyName) + "(?![\\w(])",
+						_REGEX_BOUNDARY + Pattern.quote(propertyName) +
+							"(?![\\w(])",
 						to);
 				}
 			}
@@ -706,7 +709,8 @@ public class WidgetTemplateScriptRewriter {
 
 		for (String relatedExpression : relatedExpressions) {
 			Pattern pattern = Pattern.compile(
-				_BOUNDARY + Pattern.quote(relatedExpression) + "\\.(\\w+)\\(");
+				_REGEX_BOUNDARY + Pattern.quote(relatedExpression) +
+					"\\.(\\w+)\\(");
 
 			Matcher matcher = pattern.matcher(script);
 
@@ -722,11 +726,11 @@ public class WidgetTemplateScriptRewriter {
 		return script;
 	}
 
-	private static final String _BOUNDARY = "(?<![\\w.])";
-
-	private static final String _BOUNDARY_VARIABLE = "(?<![\\w.?])";
-
 	private static final String _PLACEHOLDER_ENTRY = "[$ENTRY$]";
+
+	private static final String _REGEX_BOUNDARY = "(?<![\\w.])";
+
+	private static final String _REGEX_BOUNDARY_VARIABLE = "(?<![\\w.?])";
 
 	private static final String _REGEX_DYNAMIC_ELEMENT =
 		"[\"']//dynamic-element\\[\\s*@name\\s*=\\s*\\\\?[\"']([^\"'\\\\]+)" +
