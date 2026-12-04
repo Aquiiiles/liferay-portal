@@ -401,6 +401,7 @@ public class CMSMigrationDDMFormFieldUtil {
 				DDMFormFieldTypeConstants.DDM_IMAGE,
 				DDMFormFieldTypeConstants.DOCUMENT_LIBRARY,
 				DDMFormFieldTypeConstants.IMAGE,
+				DDMFormFieldTypeConstants.LINK_TO_LAYOUT,
 				DDMFormFieldTypeConstants.NUMERIC,
 				DDMFormFieldTypeConstants.RICH_TEXT,
 				DDMFormFieldTypeConstants.TEXT

@@ -13,6 +13,7 @@ import com.liferay.portal.json.JSONFactoryImpl;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.SetUtil;
+import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.test.rule.LiferayUnitTestRule;
 
 import java.util.Collections;
@@ -287,7 +288,11 @@ public class JournalTemplateScriptRewriterTest {
 
 		Assert.assertEquals(
 			StringBundler.concat(
-				"<#assign cardsRepeatableGroupItems = ((restClient.get(",
+				StringUtil.read(
+					JournalTemplateScriptRewriter.class.getClassLoader(),
+					"com/liferay/cms/migration/web/internal/migration" +
+						"/template/dependencies/get_layout_friendly_url.ftl"),
+				"\n<#assign cardsRepeatableGroupItems = ((restClient.get(",
 				"\"/c/structures/\" + .vars[\"ObjectEntry_objectEntryId\"].",
 				"getData() + \"/structureCards?nestedFields=cardsBullet&",
 				"nestedFieldsDepth=1&pageSize=-1\").items)![])?sort_by(",
@@ -298,13 +303,12 @@ public class JournalTemplateScriptRewriterTest {
 				"src=\"${((cur_cards.image.fileURL)!\"\")}\" />",
 				"<#list ((cur_cards.cardsBullet)![])?sort_by(\"id\") as ",
 				"cur_bullet>${htmlUtil.escape(((cur_bullet.bullet)!\"\"))}",
-				"</#list>${cur_cards.link.getFriendlyUrl()}</#list></#if>",
-				"<#list notes.getSiblings() as cur_notes>",
+				"</#list>${getLayoutFriendlyURL(((cur_cards.link)!\"\"))}",
+				"</#list></#if><#list notes.getSiblings() as cur_notes>",
 				"${cur_notes.getData()}</#list>"),
 			result.getScript());
 		Assert.assertEquals(
-			SetUtil.fromArray("link", "notes"),
-			result.getUnsupportedReferences());
+			SetUtil.fromArray("notes"), result.getUnsupportedReferences());
 	}
 
 	private DDMFormField _createDDMFormField(String name, String type) {

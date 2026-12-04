@@ -45,6 +45,11 @@ public class JournalTemplateScriptRewriter {
 				JournalTemplateScriptRewriter.class,
 				"dependencies/journal_template_script_rewriter.json"));
 
+		_getLayoutFriendlyURLFunction = StringUtil.read(
+			JournalTemplateScriptRewriter.class.getClassLoader(),
+			"com/liferay/cms/migration/web/internal/migration/template" +
+				"/dependencies/get_layout_friendly_url.ftl");
+
 		_changedReservedVariableNames = JSONUtil.toStringSet(
 			jsonObject.getJSONArray("changedReservedVariableNames"));
 		_reservedVariablesJSONObject = jsonObject.getJSONObject(
@@ -101,10 +106,12 @@ public class JournalTemplateScriptRewriter {
 				continue;
 			}
 
-			if (CMSMigrationDDMFormFieldUtil.isTypeImage(entry.getValue())) {
+			DDMFormField ddmFormField = entry.getValue();
+
+			if (CMSMigrationDDMFormFieldUtil.isTypeImage(ddmFormField)) {
 				String altObjectFieldName =
 					CMSMigrationDDMFormFieldUtil.getAltObjectFieldName(
-						entry.getValue());
+						ddmFormField);
 
 				script = _replaceAltAttribute(
 					_getDataExpression("ObjectField_" + altObjectFieldName),
@@ -112,19 +119,33 @@ public class JournalTemplateScriptRewriter {
 			}
 
 			String objectFieldName =
-				CMSMigrationDDMFormFieldUtil.getObjectFieldName(
-					entry.getValue());
+				CMSMigrationDDMFormFieldUtil.getObjectFieldName(ddmFormField);
 
 			script = _replaceExistsOperator(
 				name, pathRegex, script, "ObjectField_" + objectFieldName);
 
+			if (Objects.equals(
+					ddmFormField.getType(),
+					DDMFormFieldTypeConstants.LINK_TO_LAYOUT) &&
+				!_isNotVariableName(name)) {
+
+				script = script.replaceAll(
+					StringBundler.concat(
+						_REGEX_BOUNDARY, pathRegex, Pattern.quote(name),
+						_REGEX_FRIENDLY_URL),
+					Matcher.quoteReplacement(
+						StringBundler.concat(
+							"getLayoutFriendlyURL(",
+							_getDataExpression(ddmFormField), ")")));
+			}
+
 			String newScript = _replaceData(
-				_getDataExpression(entry.getValue()), name, pathRegex, script);
+				_getDataExpression(ddmFormField), name, pathRegex, script);
 
 			if (!newScript.equals(script) &&
 				_changedBusinessTypes.contains(
 					CMSMigrationDDMFormFieldUtil.getBusinessType(
-						entry.getValue()))) {
+						ddmFormField))) {
 
 				result._changedVariableNames.add(name);
 			}
@@ -167,9 +188,17 @@ public class JournalTemplateScriptRewriter {
 
 		script = _replaceTokens(literalTokens, script);
 
+		String layoutFriendlyURLFunction = StringPool.BLANK;
+
+		if (script.contains("getLayoutFriendlyURL(")) {
+			layoutFriendlyURLFunction =
+				_getLayoutFriendlyURLFunction + StringPool.NEW_LINE;
+		}
+
 		JournalArticleTagRewriter.Result journalArticleTagRewriterResult =
 			_journalArticleTagRewriter.rewrite(
 				StringBundler.concat(
+					layoutFriendlyURLFunction,
 					_getAssignments(
 						literalTokens.get("article_group_id"), script,
 						templatesPath),
@@ -776,6 +805,16 @@ public class JournalTemplateScriptRewriter {
 				itemRegex + _REGEX_ALT_ATTRIBUTE,
 				Matcher.quoteReplacement("((" + reference + "Alt)!\"\")"));
 
+			if (Objects.equals(
+					itemDDMFormField.getType(),
+					DDMFormFieldTypeConstants.LINK_TO_LAYOUT)) {
+
+				script = script.replaceAll(
+					itemRegex + _REGEX_FRIENDLY_URL,
+					Matcher.quoteReplacement(
+						"getLayoutFriendlyURL(((" + reference + ")!\"\"))"));
+			}
+
 			script = script.replaceAll(
 				itemRegex + _REGEX_FILE_ENTRY_ID_ATTRIBUTE,
 				Matcher.quoteReplacement("((" + reference + ".id?c)!\"\")"));
@@ -908,6 +947,9 @@ public class JournalTemplateScriptRewriter {
 	private static final String _REGEX_FILE_ENTRY_ID_ATTRIBUTE =
 		"\\.getAttribute\\(\\s*[\"']fileEntryId[\"']\\s*\\)";
 
+	private static final String _REGEX_FRIENDLY_URL =
+		"\\.(?:getFriendlyUrl|getUrl)\\(\\)";
+
 	private static final String _REGEX_SIBLINGS =
 		"\\.(?:getSiblings\\(\\)|siblings(?![\\p{L}\\p{N}_(]))";
 
@@ -922,6 +964,7 @@ public class JournalTemplateScriptRewriter {
 		"[\\p{L}_][\\p{L}\\p{N}_]*");
 
 	private final Set<String> _changedReservedVariableNames;
+	private final String _getLayoutFriendlyURLFunction;
 	private final JournalArticleTagRewriter _journalArticleTagRewriter =
 		new JournalArticleTagRewriter();
 	private final JSONObject _reservedVariablesJSONObject;
