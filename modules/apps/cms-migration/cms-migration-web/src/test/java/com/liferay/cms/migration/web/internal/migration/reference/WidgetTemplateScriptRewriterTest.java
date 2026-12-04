@@ -250,6 +250,59 @@ public class WidgetTemplateScriptRewriterTest {
 	}
 
 	@Test
+	public void testRewriteContentWithFileEntryIdAndURL() {
+		WidgetTemplateScriptRewriter.Result result =
+			_widgetTemplateScriptRewriter.rewrite(
+				SetUtil.fromArray("banner", "imagen"),
+				JournalArticle.class.getName(),
+				StringBundler.concat(
+					"<#assign article = curEntry.getAssetRenderer().",
+					"getAssetObject() />",
+					"<#assign docXml = saxReaderUtil.read(article.getContent",
+					"()) />",
+					"<#assign banner = docXml.valueOf(\"//dynamic-element[",
+					"@name='banner']/dynamic-content\") />",
+					"<#assign imagen = docXml.valueOf(\"//dynamic-element[",
+					"@name='imagen']/dynamic-content\")?eval />",
+					"<#assign dlFile1 = dlAppLocalServiceUtil.getFileEntry(",
+					"imagen.fileEntryId?number) />",
+					"<#assign dlFile2 = dlAppLocalServiceUtil.getFileEntry(",
+					"getterUtil.getLong(imagen.classPK)) />",
+					"<#assign dlFile3 = dlAppLocalServiceUtil.getFileEntry(",
+					"folderId, title) /><img src=\"${banner}\" />"));
+
+		String script = result.getScript();
+
+		Assert.assertTrue(
+			script,
+			script.contains(
+				"\n<#function getObjectEntryFileEntryJSON objectEntryValues "));
+		Assert.assertTrue(
+			script,
+			script.contains(
+				"\n<#function getObjectEntryFileEntryURL objectEntryValues "));
+		Assert.assertTrue(
+			script,
+			script.endsWith(
+				StringBundler.concat(
+					"<#assign objectEntry = curEntry.getAssetRenderer().",
+					"getAssetObject() />",
+					"<#assign docXml = objectEntry.getValues() />",
+					"<#assign banner = getObjectEntryFileEntryURL(docXml, ",
+					"\"banner\") />",
+					"<#assign imagen = getObjectEntryFileEntryJSON(docXml, ",
+					"\"imagen\")?eval />",
+					"<#assign dlFile1 = restClient.get(\"/headless-delivery",
+					"/v1.0/documents/\" + getterUtil.getLong(imagen.",
+					"fileEntryId?number)?c) />",
+					"<#assign dlFile2 = restClient.get(\"/headless-delivery",
+					"/v1.0/documents/\" + getterUtil.getLong(getterUtil.",
+					"getLong(imagen.classPK))?c) />",
+					"<#assign dlFile3 = dlAppLocalServiceUtil.getFileEntry(",
+					"folderId, title) /><img src=\"${banner}\" />")));
+	}
+
+	@Test
 	public void testRewriteWithChangedMethod() {
 		WidgetTemplateScriptRewriter.Result result =
 			_widgetTemplateScriptRewriter.rewrite(

@@ -45,6 +45,10 @@ public class WidgetTemplateScriptRewriter {
 			WidgetTemplateScriptRewriter.class.getClassLoader(),
 			"com/liferay/cms/migration/web/internal/migration/template" +
 				"/dependencies/get_object_entry_file_entry_json.ftl");
+		_getObjectEntryFileEntryURLFunction = StringUtil.read(
+			WidgetTemplateScriptRewriter.class.getClassLoader(),
+			"com/liferay/cms/migration/web/internal/migration/template" +
+				"/dependencies/get_object_entry_file_entry_url.ftl");
 		_modelsJSONObject = jsonObject.getJSONObject("models");
 
 		_serviceCallRewriter = new ServiceCallRewriter(jsonFactory);
@@ -300,6 +304,38 @@ public class WidgetTemplateScriptRewriter {
 		return matcher.find();
 	}
 
+	private boolean _isFileEntryJSON(int end, String script, int start) {
+		String followingScript = script.substring(end);
+
+		if (followingScript.matches("(?s)\\s*\\?eval.*")) {
+			return true;
+		}
+
+		String precedingScript = script.substring(0, start);
+
+		if (precedingScript.matches(
+				"(?s).*(?:createJSONObject|looseDeserialize)\\(\\s*")) {
+
+			return true;
+		}
+
+		Matcher matcher = _assignmentPattern.matcher(precedingScript);
+
+		if (!matcher.find()) {
+			return false;
+		}
+
+		Pattern pattern = Pattern.compile(
+			StringBundler.concat(
+				_BOUNDARY_VARIABLE, Pattern.quote(matcher.group(1)),
+				"\\s*\\?eval|(?:createJSONObject|looseDeserialize)\\(\\s*",
+				Pattern.quote(matcher.group(1)), "\\s*\\)"));
+
+		matcher = pattern.matcher(script);
+
+		return matcher.find();
+	}
+
 	private String _renameExpressionVariable(
 		String expression, String newVariableName, String variableName) {
 
@@ -458,6 +494,7 @@ public class WidgetTemplateScriptRewriter {
 		result._changedMethodNames.add("getContent");
 
 		boolean fileEntryJSON = false;
+		boolean fileEntryURL = false;
 
 		for (String valuesVariableName : valuesVariableNames) {
 			Pattern pattern = Pattern.compile(
@@ -483,8 +520,16 @@ public class WidgetTemplateScriptRewriter {
 					CMSMigrationDDMFormFieldUtil.getObjectFieldName(name);
 
 				if (attachmentObjectFieldNames.contains(objectFieldName)) {
-					fileEntryJSON = true;
-					functionName = "getObjectEntryFileEntryJSON";
+					if (_isFileEntryJSON(
+							matcher.end(), script, matcher.start())) {
+
+						fileEntryJSON = true;
+						functionName = "getObjectEntryFileEntryJSON";
+					}
+					else {
+						fileEntryURL = true;
+						functionName = "getObjectEntryFileEntryURL";
+					}
 				}
 
 				matcher.appendReplacement(
@@ -509,13 +554,25 @@ public class WidgetTemplateScriptRewriter {
 			}
 		}
 
+		if (fileEntryURL) {
+			script = StringBundler.concat(
+				_getObjectEntryFileEntryURLFunction, StringPool.NEW_LINE,
+				script);
+		}
+
 		if (fileEntryJSON) {
+			script = _replaceFirstArgumentCalls(
+				"(?:fetchDLFileEntry|fetchFileEntry|getDLFileEntry|" +
+					"getFileEntry)",
+				"restClient.get(\"/headless-delivery/v1.0/documents/\" + " +
+					"getterUtil.getLong(",
+				script, true, ")?c)");
 			script = _replaceFirstArgumentCalls(
 				"getFileEntryByUuidAndGroupId",
 				"restClient.get(\"/headless-delivery/v1.0/documents/\" + ",
-				script, ")");
+				script, false, ")");
 			script = _replaceFirstArgumentCalls(
-				"getPreviewURL", "((", script, ".contentUrl)!\"\")");
+				"getPreviewURL", "((", script, false, ".contentUrl)!\"\")");
 
 			script = StringBundler.concat(
 				_getObjectEntryFileEntryJSONFunction, StringPool.NEW_LINE,
@@ -527,11 +584,12 @@ public class WidgetTemplateScriptRewriter {
 	}
 
 	private String _replaceFirstArgumentCalls(
-		String methodName, String prefix, String script, String suffix) {
+		String methodNameRegex, String prefix, String script,
+		boolean singleArgument, String suffix) {
 
 		Pattern pattern = Pattern.compile(
 			StringBundler.concat(
-				_BOUNDARY, "[A-Za-z_]\\w*\\.", methodName, "\\("));
+				_BOUNDARY, "[A-Za-z_]\\w*\\.", methodNameRegex, "\\("));
 
 		Matcher matcher = pattern.matcher(script);
 
@@ -550,11 +608,20 @@ public class WidgetTemplateScriptRewriter {
 				argumentEnd = end - 1;
 			}
 
-			sb.append(script.substring(start, matcher.start()));
-			sb.append(prefix);
-			sb.append(
-				StringUtil.trim(script.substring(matcher.end(), argumentEnd)));
-			sb.append(suffix);
+			String argument = StringUtil.trim(
+				script.substring(matcher.end(), argumentEnd));
+
+			if (singleArgument &&
+				(argument.isEmpty() || (argumentEnd < (end - 1)))) {
+
+				sb.append(script.substring(start, end));
+			}
+			else {
+				sb.append(script.substring(start, matcher.start()));
+				sb.append(prefix);
+				sb.append(argument);
+				sb.append(suffix);
+			}
 
 			start = end;
 		}
@@ -662,12 +729,15 @@ public class WidgetTemplateScriptRewriter {
 
 	private static final Pattern _assetObjectPattern = Pattern.compile(
 		"[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*(?:\\(\\))?)*\\.getAssetObject\\(\\)");
+	private static final Pattern _assignmentPattern = Pattern.compile(
+		"(\\w+)\\s*=\\s*$");
 	private static final Pattern _variablePattern = Pattern.compile(
 		"(\\w+)\\s*=\\s*[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*(?:\\(\\))?)*" +
 			"\\.getAssetObject\\(\\)");
 
 	private final String _getObjectEntryFieldValueFunction;
 	private final String _getObjectEntryFileEntryJSONFunction;
+	private final String _getObjectEntryFileEntryURLFunction;
 	private final JournalArticleTagRewriter _journalArticleTagRewriter =
 		new JournalArticleTagRewriter();
 	private final JSONObject _modelsJSONObject;
