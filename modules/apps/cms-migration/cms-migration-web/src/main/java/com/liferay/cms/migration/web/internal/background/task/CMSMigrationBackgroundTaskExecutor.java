@@ -63,6 +63,7 @@ import com.liferay.friendly.url.service.FriendlyURLEntryLocalService;
 import com.liferay.journal.service.JournalArticleLocalService;
 import com.liferay.journal.service.JournalArticleResourceLocalService;
 import com.liferay.journal.service.JournalFolderLocalService;
+import com.liferay.journal.util.JournalDefaultTemplateProvider;
 import com.liferay.layout.page.template.service.LayoutPageTemplateEntryLocalService;
 import com.liferay.layout.page.template.service.LayoutPageTemplateStructureLocalService;
 import com.liferay.layout.page.template.service.LayoutPageTemplateStructureRelLocalService;
@@ -333,6 +334,7 @@ public class CMSMigrationBackgroundTaskExecutor
 		JournalTemplateMigrator journalTemplateMigrator =
 			new JournalTemplateMigrator(
 				_ddmTemplateLocalService, infoItemReferenceMapper,
+				_journalDefaultTemplateProvider,
 				new JournalTemplateScriptRewriter(_jsonFactory),
 				_objectDefinitionLocalService, _portal,
 				_templateEntryLocalService);
@@ -402,10 +404,11 @@ public class CMSMigrationBackgroundTaskExecutor
 				assetQueryReferenceRewriter, _fragmentEntryLinkLocalService,
 				_groupLocalService, infoItemReferenceMapper,
 				informationTemplateGenerator, _journalArticleLocalService,
-				_jsonFactory, _layoutLocalService, _portal,
-				_portletPreferencesLocalService, _repositoryLocalService,
-				_resourceActions, _resourceLocalService,
-				_resourcePermissionLocalService, _saxReader,
+				journalTemplateMigrator, _jsonFactory, _layoutLocalService,
+				_portal, _portletPreferencesLocalService,
+				_repositoryLocalService, _resourceActions,
+				_resourceLocalService, _resourcePermissionLocalService,
+				_saxReader,
 				new WidgetTemplateGenerator(_ddmTemplateLocalService, _portal),
 				widgetTemplateMigrator);
 
@@ -533,6 +536,9 @@ public class CMSMigrationBackgroundTaskExecutor
 	@Reference
 	private JournalArticleResourceLocalService
 		_journalArticleResourceLocalService;
+
+	@Reference
+	private JournalDefaultTemplateProvider _journalDefaultTemplateProvider;
 
 	@Reference
 	private JournalFolderLocalService _journalFolderLocalService;

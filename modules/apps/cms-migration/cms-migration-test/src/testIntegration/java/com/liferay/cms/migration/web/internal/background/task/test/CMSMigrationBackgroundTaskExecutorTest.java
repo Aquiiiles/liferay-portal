@@ -4155,6 +4155,73 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 	}
 
 	@Test
+	public void testExecuteWithRewritePagesAndWebContentWithoutTemplate()
+		throws Exception {
+
+		DDMStructure ddmStructure = DDMStructureTestUtil.addStructure(
+			_group.getGroupId(), JournalArticle.class.getName(),
+			DDMFormTestUtil.createDDMForm("name"));
+
+		String name = RandomTestUtil.randomString();
+
+		JournalArticle journalArticle =
+			JournalTestUtil.addArticleWithXMLContent(
+				_group.getGroupId(),
+				StringBundler.concat(
+					"<root available-locales=\"en_US\" ",
+					"default-locale=\"en_US\">",
+					_getDynamicElement(
+						name, "name", DDMFormFieldTypeConstants.TEXT),
+					"</root>"),
+				ddmStructure.getStructureKey(), null);
+
+		Assert.assertTrue(Validator.isNull(journalArticle.getDDMTemplateKey()));
+
+		Layout layout = LayoutTestUtil.addTypePortletLayout(_group);
+
+		String portletId = _addJournalContentPortlet(layout, journalArticle);
+
+		_assertSuccessful(_execute(_group.getGroupId(), true));
+
+		ObjectEntry objectEntry = _getObjectEntry(journalArticle);
+
+		PortletPreferences portletPreferences =
+			_portletPreferencesLocalService.getPreferences(
+				layout.getCompanyId(), PortletKeys.PREFS_OWNER_ID_DEFAULT,
+				PortletKeys.PREFS_OWNER_TYPE_LAYOUT, layout.getPlid(),
+				PortletIdCodec.encode(
+					AssetPublisherPortletKeys.ASSET_PUBLISHER,
+					PortletIdCodec.decodeInstanceId(portletId)));
+
+		_assertContentDisplayAssetPublisher(objectEntry, portletPreferences);
+
+		TemplateEntry templateEntry =
+			_templateEntryLocalService.getTemplateEntryByExternalReferenceCode(
+				"CMS_MIGRATION_DEFAULT_DDM_TEMPLATE_" +
+					ddmStructure.getStructureId(),
+				_group.getGroupId());
+
+		Assert.assertEquals(
+			String.valueOf(templateEntry.getTemplateEntryId()),
+			portletPreferences.getValue("templateEntryId", StringPool.BLANK));
+
+		DDMTemplate ddmTemplate = _ddmTemplateLocalService.getDDMTemplate(
+			templateEntry.getDDMTemplateId());
+
+		String script = ddmTemplate.getScript();
+
+		Assert.assertFalse(
+			script, script.contains("cmsMigrationTemplateContextHelper"));
+
+		String content = _renderAssetPublisherWidgetTemplate(
+			layout, objectEntry, "CMS-MIGRATION-CONTENT-DISPLAY");
+
+		Assert.assertTrue(
+			content, content.contains("class=\"journal-content-article\""));
+		Assert.assertTrue(content, content.contains(name));
+	}
+
+	@Test
 	public void testExecuteWithSiteScopedObjectDefinition() throws Exception {
 		String objectFieldName = "a" + RandomTestUtil.randomString();
 

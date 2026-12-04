@@ -14,6 +14,7 @@ import com.liferay.blogs.model.BlogsEntry;
 import com.liferay.cms.migration.web.internal.migration.CMSMigrationContext;
 import com.liferay.cms.migration.web.internal.migration.CMSMigrationLayoutUtil;
 import com.liferay.cms.migration.web.internal.migration.template.InformationTemplateGenerator;
+import com.liferay.cms.migration.web.internal.migration.template.JournalTemplateMigrator;
 import com.liferay.cms.migration.web.internal.migration.template.WidgetTemplateGenerator;
 import com.liferay.cms.migration.web.internal.migration.template.WidgetTemplateMigrator;
 import com.liferay.document.library.constants.DLPortletKeys;
@@ -94,6 +95,7 @@ public class PortletReferenceRewriter {
 		InfoItemReferenceMapper infoItemReferenceMapper,
 		InformationTemplateGenerator informationTemplateGenerator,
 		JournalArticleLocalService journalArticleLocalService,
+		JournalTemplateMigrator journalTemplateMigrator,
 		JSONFactory jsonFactory, LayoutLocalService layoutLocalService,
 		Portal portal,
 		PortletPreferencesLocalService portletPreferencesLocalService,
@@ -112,6 +114,7 @@ public class PortletReferenceRewriter {
 		_infoItemReferenceMapper = infoItemReferenceMapper;
 		_informationTemplateGenerator = informationTemplateGenerator;
 		_journalArticleLocalService = journalArticleLocalService;
+		_journalTemplateMigrator = journalTemplateMigrator;
 		_jsonFactory = jsonFactory;
 		_layoutLocalService = layoutLocalService;
 		_portal = portal;
@@ -716,19 +719,28 @@ public class PortletReferenceRewriter {
 			ddmTemplateKey = journalArticle.getDDMTemplateKey();
 		}
 
-		long templateEntryId = _infoItemReferenceMapper.getTemplateEntryId(
-			cmsMigrationContext, journalArticle.getDDMStructure(),
-			ddmTemplateKey);
+		long templateEntryId = 0;
 
-		if (templateEntryId == 0) {
-			cmsMigrationContext.getCMSMigrationReport(
-			).addWarning(
-				StringBundler.concat(
-					"The template ", ddmTemplateKey, " of the web content ",
-					journalArticle.getArticleId(), " on ",
-					CMSMigrationLayoutUtil.getDescription(layout),
-					" was not migrated")
-			);
+		if (Validator.isNull(ddmTemplateKey)) {
+			templateEntryId =
+				_journalTemplateMigrator.getDefaultTemplateEntryId(
+					cmsMigrationContext, journalArticle.getDDMStructure());
+		}
+		else {
+			templateEntryId = _infoItemReferenceMapper.getTemplateEntryId(
+				cmsMigrationContext, journalArticle.getDDMStructure(),
+				ddmTemplateKey);
+
+			if (templateEntryId == 0) {
+				cmsMigrationContext.getCMSMigrationReport(
+				).addWarning(
+					StringBundler.concat(
+						"The template ", ddmTemplateKey, " of the web content ",
+						journalArticle.getArticleId(), " on ",
+						CMSMigrationLayoutUtil.getDescription(layout),
+						" was not migrated")
+				);
+			}
 		}
 
 		if (layout.isTypeContent()) {
@@ -1176,6 +1188,7 @@ public class PortletReferenceRewriter {
 	private final InfoItemReferenceMapper _infoItemReferenceMapper;
 	private final InformationTemplateGenerator _informationTemplateGenerator;
 	private final JournalArticleLocalService _journalArticleLocalService;
+	private final JournalTemplateMigrator _journalTemplateMigrator;
 	private final JSONFactory _jsonFactory;
 	private final LayoutLocalService _layoutLocalService;
 	private final Portal _portal;
