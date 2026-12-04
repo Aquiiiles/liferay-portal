@@ -36,7 +36,6 @@ public class JournalArticleTagRewriterTest {
 					"templateKey groupId=objectEntry.getGroupId() /></div>"));
 
 		Assert.assertFalse(result.isDefaultTemplate());
-		Assert.assertTrue(result.isRewritten());
 
 		Assert.assertEquals(
 			StringBundler.concat(
@@ -110,7 +109,6 @@ public class JournalArticleTagRewriterTest {
 		JournalArticleTagRewriter.Result result =
 			_journalArticleTagRewriter.rewrite(script);
 
-		Assert.assertFalse(result.isRewritten());
 		Assert.assertEquals(script, result.getScript());
 	}
 

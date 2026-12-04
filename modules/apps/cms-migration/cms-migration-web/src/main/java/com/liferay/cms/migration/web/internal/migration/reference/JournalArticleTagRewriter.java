@@ -144,10 +144,6 @@ public class JournalArticleTagRewriter {
 			return _defaultTemplate;
 		}
 
-		public boolean isRewritten() {
-			return _rewritten;
-		}
-
 		private boolean _defaultTemplate;
 		private boolean _rewritten;
 		private String _script;
