@@ -123,8 +123,32 @@ public class WidgetTemplateScriptRewriter {
 
 		script = _replaceModelCalls(expressions, replacementsJSONArray, script);
 
-		script = _replaceContentCalls(
-			attachmentObjectFieldNames, expressions, result, script);
+		Set<String> valuesVariableNames = new LinkedHashSet<>();
+
+		script = _replaceContentCalls(expressions, script, valuesVariableNames);
+
+		if (!valuesVariableNames.isEmpty()) {
+			result._changedMethodNames.add("getContent");
+
+			script = _replaceDynamicElementCalls(
+				attachmentObjectFieldNames, result, script,
+				valuesVariableNames);
+
+			if (script.contains("getObjectEntryFileEntryURL(")) {
+				script = StringBundler.concat(
+					_getObjectEntryFileEntryURLFunction, StringPool.NEW_LINE,
+					script);
+			}
+
+			if (script.contains("getObjectEntryFileEntryJSON(")) {
+				script = StringBundler.concat(
+					_getObjectEntryFileEntryJSONFunction, StringPool.NEW_LINE,
+					_replaceFileEntryCalls(script));
+			}
+
+			script = StringBundler.concat(
+				_getObjectEntryFieldValueFunction, StringPool.NEW_LINE, script);
+		}
 
 		Set<String> changedMethodNames = JSONUtil.toStringSet(
 			jsonObject.getJSONArray("changedMethodNames"));
@@ -457,10 +481,8 @@ public class WidgetTemplateScriptRewriter {
 	}
 
 	private String _replaceContentCalls(
-		Set<String> attachmentObjectFieldNames, Set<String> expressions,
-		Result result, String script) {
-
-		Set<String> valuesVariableNames = new LinkedHashSet<>();
+		Set<String> expressions, String script,
+		Set<String> valuesVariableNames) {
 
 		for (String expression : expressions) {
 			String valuesExpression = expression + ".getValues()";
@@ -487,14 +509,12 @@ public class WidgetTemplateScriptRewriter {
 			}
 		}
 
-		if (valuesVariableNames.isEmpty()) {
-			return script;
-		}
+		return script;
+	}
 
-		result._changedMethodNames.add("getContent");
-
-		boolean fileEntryJSON = false;
-		boolean fileEntryURL = false;
+	private String _replaceDynamicElementCalls(
+		Set<String> attachmentObjectFieldNames, Result result, String script,
+		Set<String> valuesVariableNames) {
 
 		for (String valuesVariableName : valuesVariableNames) {
 			Pattern pattern = Pattern.compile(
@@ -520,15 +540,12 @@ public class WidgetTemplateScriptRewriter {
 					CMSMigrationDDMFormFieldUtil.getObjectFieldName(name);
 
 				if (attachmentObjectFieldNames.contains(objectFieldName)) {
+					functionName = "getObjectEntryFileEntryURL";
+
 					if (_isFileEntryJSON(
 							matcher.end(), script, matcher.start())) {
 
-						fileEntryJSON = true;
 						functionName = "getObjectEntryFileEntryJSON";
-					}
-					else {
-						fileEntryURL = true;
-						functionName = "getObjectEntryFileEntryURL";
 					}
 				}
 
@@ -554,33 +571,22 @@ public class WidgetTemplateScriptRewriter {
 			}
 		}
 
-		if (fileEntryURL) {
-			script = StringBundler.concat(
-				_getObjectEntryFileEntryURLFunction, StringPool.NEW_LINE,
-				script);
-		}
+		return script;
+	}
 
-		if (fileEntryJSON) {
-			script = _replaceFirstArgumentCalls(
-				"(?:fetchDLFileEntry|fetchFileEntry|getDLFileEntry|" +
-					"getFileEntry)",
-				"restClient.get(\"/headless-delivery/v1.0/documents/\" + " +
-					"getterUtil.getLong(",
-				script, true, ")?c)");
-			script = _replaceFirstArgumentCalls(
-				"getFileEntryByUuidAndGroupId",
-				"restClient.get(\"/headless-delivery/v1.0/documents/\" + ",
-				script, false, ")");
-			script = _replaceFirstArgumentCalls(
-				"getPreviewURL", "((", script, false, ".contentUrl)!\"\")");
+	private String _replaceFileEntryCalls(String script) {
+		script = _replaceFirstArgumentCalls(
+			"(?:fetchDLFileEntry|fetchFileEntry|getDLFileEntry|getFileEntry)",
+			"restClient.get(\"/headless-delivery/v1.0/documents/\" + " +
+				"getterUtil.getLong(",
+			script, true, ")?c)");
+		script = _replaceFirstArgumentCalls(
+			"getFileEntryByUuidAndGroupId",
+			"restClient.get(\"/headless-delivery/v1.0/documents/\" + ", script,
+			false, ")");
 
-			script = StringBundler.concat(
-				_getObjectEntryFileEntryJSONFunction, StringPool.NEW_LINE,
-				script);
-		}
-
-		return StringBundler.concat(
-			_getObjectEntryFieldValueFunction, StringPool.NEW_LINE, script);
+		return _replaceFirstArgumentCalls(
+			"getPreviewURL", "((", script, false, ".contentUrl)!\"\")");
 	}
 
 	private String _replaceFirstArgumentCalls(
