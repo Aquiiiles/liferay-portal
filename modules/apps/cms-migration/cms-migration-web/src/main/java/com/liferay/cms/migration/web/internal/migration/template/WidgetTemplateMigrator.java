@@ -17,7 +17,10 @@ import com.liferay.cms.migration.web.internal.migration.reference.WidgetTemplate
 import com.liferay.dynamic.data.mapping.model.DDMTemplate;
 import com.liferay.dynamic.data.mapping.service.DDMTemplateLocalService;
 import com.liferay.journal.model.JournalArticle;
+import com.liferay.object.constants.ObjectFieldConstants;
 import com.liferay.object.model.ObjectDefinition;
+import com.liferay.object.model.ObjectField;
+import com.liferay.object.service.ObjectFieldLocalService;
 import com.liferay.petra.sql.dsl.DSLQueryFactoryUtil;
 import com.liferay.petra.sql.dsl.expression.Predicate;
 import com.liferay.petra.string.StringBundler;
@@ -63,7 +66,8 @@ public class WidgetTemplateMigrator {
 
 	public WidgetTemplateMigrator(
 		DDMTemplateLocalService ddmTemplateLocalService,
-		GroupLocalService groupLocalService, Portal portal,
+		GroupLocalService groupLocalService,
+		ObjectFieldLocalService objectFieldLocalService, Portal portal,
 		PortletPreferencesLocalService portletPreferencesLocalService,
 		PortletPreferenceValueLocalService portletPreferenceValueLocalService,
 		SAXReader saxReader,
@@ -71,6 +75,7 @@ public class WidgetTemplateMigrator {
 
 		_ddmTemplateLocalService = ddmTemplateLocalService;
 		_groupLocalService = groupLocalService;
+		_objectFieldLocalService = objectFieldLocalService;
 		_portal = portal;
 		_portletPreferencesLocalService = portletPreferencesLocalService;
 		_portletPreferenceValueLocalService =
@@ -178,6 +183,42 @@ public class WidgetTemplateMigrator {
 			ddmTemplate.getDescriptionMap(), ddmTemplate.getType(),
 			ddmTemplate.getMode(), ddmTemplate.getLanguage(),
 			ddmTemplate.getScript(), cmsMigrationContext.getServiceContext());
+	}
+
+	private Set<String> _getAttachmentObjectFieldNames(
+		String className, CMSMigrationContext cmsMigrationContext) {
+
+		Set<String> attachmentObjectFieldNames = new HashSet<>();
+
+		Map<String, ObjectDefinition> objectDefinitions =
+			cmsMigrationContext.getObjectDefinitions();
+
+		for (Map.Entry<String, ObjectDefinition> entry :
+				objectDefinitions.entrySet()) {
+
+			if (!Objects.equals(
+					StringUtil.extractFirst(entry.getKey(), StringPool.POUND),
+					className)) {
+
+				continue;
+			}
+
+			ObjectDefinition objectDefinition = entry.getValue();
+
+			for (ObjectField objectField :
+					_objectFieldLocalService.getObjectFields(
+						objectDefinition.getObjectDefinitionId())) {
+
+				if (Objects.equals(
+						objectField.getBusinessType(),
+						ObjectFieldConstants.BUSINESS_TYPE_ATTACHMENT)) {
+
+					attachmentObjectFieldNames.add(objectField.getName());
+				}
+			}
+		}
+
+		return attachmentObjectFieldNames;
 	}
 
 	private Set<String> _getListedSourceClassNames(
@@ -564,7 +605,9 @@ public class WidgetTemplateMigrator {
 		throws Exception {
 
 		WidgetTemplateScriptRewriter.Result result =
-			_widgetTemplateScriptRewriter.rewrite(className, script);
+			_widgetTemplateScriptRewriter.rewrite(
+				_getAttachmentObjectFieldNames(className, cmsMigrationContext),
+				className, script);
 
 		String newScript = _journalArticleTagRewriter.setTemplateEntryIds(
 			cmsMigrationContext.getDefaultTemplateEntryIds(),
@@ -741,6 +784,7 @@ public class WidgetTemplateMigrator {
 	private final JournalArticleTagRewriter _journalArticleTagRewriter =
 		new JournalArticleTagRewriter();
 	private final Map<Long, String> _messagePrefixes = new LinkedHashMap<>();
+	private final ObjectFieldLocalService _objectFieldLocalService;
 	private final Portal _portal;
 	private final PortletPreferenceValueLocalService
 		_portletPreferenceValueLocalService;

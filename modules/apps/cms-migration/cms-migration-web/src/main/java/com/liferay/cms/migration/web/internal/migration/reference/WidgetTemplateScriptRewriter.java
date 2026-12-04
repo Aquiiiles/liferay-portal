@@ -5,6 +5,7 @@
 
 package com.liferay.cms.migration.web.internal.migration.reference;
 
+import com.liferay.cms.migration.web.internal.migration.structure.CMSMigrationDDMFormFieldUtil;
 import com.liferay.object.model.ObjectDefinition;
 import com.liferay.object.model.ObjectEntry;
 import com.liferay.petra.string.CharPool;
@@ -36,6 +37,14 @@ public class WidgetTemplateScriptRewriter {
 				WidgetTemplateScriptRewriter.class,
 				"dependencies/template_script_rewriter.json"));
 
+		_getObjectEntryFieldValueFunction = StringUtil.read(
+			WidgetTemplateScriptRewriter.class.getClassLoader(),
+			"com/liferay/cms/migration/web/internal/migration/template" +
+				"/dependencies/get_object_entry_field_value.ftl");
+		_getObjectEntryFileEntryJSONFunction = StringUtil.read(
+			WidgetTemplateScriptRewriter.class.getClassLoader(),
+			"com/liferay/cms/migration/web/internal/migration/template" +
+				"/dependencies/get_object_entry_file_entry_json.ftl");
 		_modelsJSONObject = jsonObject.getJSONObject("models");
 
 		_serviceCallRewriter = new ServiceCallRewriter(jsonFactory);
@@ -49,7 +58,10 @@ public class WidgetTemplateScriptRewriter {
 		}
 	}
 
-	public Result rewrite(String className, String script) {
+	public Result rewrite(
+		Set<String> attachmentObjectFieldNames, String className,
+		String script) {
+
 		Result result = new Result();
 
 		JSONObject jsonObject = _modelsJSONObject.getJSONObject(className);
@@ -106,6 +118,9 @@ public class WidgetTemplateScriptRewriter {
 		}
 
 		script = _replaceModelCalls(expressions, replacementsJSONArray, script);
+
+		script = _replaceContentCalls(
+			attachmentObjectFieldNames, expressions, result, script);
 
 		Set<String> changedMethodNames = JSONUtil.toStringSet(
 			jsonObject.getJSONArray("changedMethodNames"));
@@ -405,6 +420,150 @@ public class WidgetTemplateScriptRewriter {
 		return script;
 	}
 
+	private String _replaceContentCalls(
+		Set<String> attachmentObjectFieldNames, Set<String> expressions,
+		Result result, String script) {
+
+		Set<String> valuesVariableNames = new LinkedHashSet<>();
+
+		for (String expression : expressions) {
+			String valuesExpression = expression + ".getValues()";
+
+			String newScript = script.replaceAll(
+				StringBundler.concat(
+					"saxReaderUtil\\.read\\(\\s*", Pattern.quote(expression),
+					"\\.getContent(?:ByLocale)?\\([^()]*\\)\\s*\\)"),
+				Matcher.quoteReplacement(valuesExpression));
+
+			if (newScript.equals(script)) {
+				continue;
+			}
+
+			script = newScript;
+
+			Pattern pattern = Pattern.compile(
+				"(\\w+)\\s*=\\s*" + Pattern.quote(valuesExpression));
+
+			Matcher matcher = pattern.matcher(script);
+
+			while (matcher.find()) {
+				valuesVariableNames.add(matcher.group(1));
+			}
+		}
+
+		if (valuesVariableNames.isEmpty()) {
+			return script;
+		}
+
+		result._changedMethodNames.add("getContent");
+
+		boolean fileEntryJSON = false;
+
+		for (String valuesVariableName : valuesVariableNames) {
+			Pattern pattern = Pattern.compile(
+				StringBundler.concat(
+					_BOUNDARY, Pattern.quote(valuesVariableName),
+					"\\.(?:valueOf\\(\\s*", _REGEX_DYNAMIC_ELEMENT,
+					"\\s*\\)|selectSingleNode\\(\\s*", _REGEX_DYNAMIC_ELEMENT,
+					"\\s*\\)\\.(?:getStringValue|getText)\\(\\))"));
+
+			Matcher matcher = pattern.matcher(script);
+
+			StringBuilder sb = new StringBuilder();
+
+			while (matcher.find()) {
+				String name = matcher.group(1);
+
+				if (name == null) {
+					name = matcher.group(2);
+				}
+
+				String functionName = "getObjectEntryFieldValue";
+				String objectFieldName =
+					CMSMigrationDDMFormFieldUtil.getObjectFieldName(name);
+
+				if (attachmentObjectFieldNames.contains(objectFieldName)) {
+					fileEntryJSON = true;
+					functionName = "getObjectEntryFileEntryJSON";
+				}
+
+				matcher.appendReplacement(
+					sb,
+					Matcher.quoteReplacement(
+						StringBundler.concat(
+							functionName, "(", valuesVariableName, ", \"",
+							objectFieldName, "\")")));
+			}
+
+			matcher.appendTail(sb);
+
+			script = sb.toString();
+
+			pattern = Pattern.compile(
+				_BOUNDARY + Pattern.quote(valuesVariableName) + "\\.(\\w+)\\(");
+
+			matcher = pattern.matcher(script);
+
+			while (matcher.find()) {
+				result._unsupportedMethodNames.add(matcher.group(1));
+			}
+		}
+
+		if (fileEntryJSON) {
+			script = _replaceFirstArgumentCalls(
+				"getFileEntryByUuidAndGroupId",
+				"restClient.get(\"/headless-delivery/v1.0/documents/\" + ",
+				script, ")");
+			script = _replaceFirstArgumentCalls(
+				"getPreviewURL", "((", script, ".contentUrl)!\"\")");
+
+			script = StringBundler.concat(
+				_getObjectEntryFileEntryJSONFunction, StringPool.NEW_LINE,
+				script);
+		}
+
+		return StringBundler.concat(
+			_getObjectEntryFieldValueFunction, StringPool.NEW_LINE, script);
+	}
+
+	private String _replaceFirstArgumentCalls(
+		String methodName, String prefix, String script, String suffix) {
+
+		Pattern pattern = Pattern.compile(
+			StringBundler.concat(
+				_BOUNDARY, "[A-Za-z_]\\w*\\.", methodName, "\\("));
+
+		Matcher matcher = pattern.matcher(script);
+
+		StringBundler sb = new StringBundler();
+
+		int start = 0;
+
+		while (matcher.find(start)) {
+			int end = _getExpressionEnd(
+				CharPool.CLOSE_PARENTHESIS, script, matcher.end());
+
+			int argumentEnd =
+				_getExpressionEnd(CharPool.COMMA, script, matcher.end()) - 1;
+
+			if (argumentEnd >= end) {
+				argumentEnd = end - 1;
+			}
+
+			sb.append(script.substring(start, matcher.start()));
+			sb.append(prefix);
+			sb.append(
+				StringUtil.trim(script.substring(matcher.end(), argumentEnd)));
+			sb.append(suffix);
+
+			start = end;
+		}
+
+		sb.append(script.substring(start));
+
+		return sb.toString();
+	}
+
 	private String _replaceModelCalls(
 		Set<String> expressions, JSONArray replacementsJSONArray,
 		String script) {
@@ -496,12 +655,19 @@ public class WidgetTemplateScriptRewriter {
 
 	private static final String _PLACEHOLDER_ENTRY = "[$ENTRY$]";
 
+	private static final String _REGEX_DYNAMIC_ELEMENT =
+		"[\"']//dynamic-element\\[\\s*@name\\s*=\\s*\\\\?[\"']([^\"'\\\\]+)" +
+			"\\\\?[\"']\\s*\\]/dynamic-content(?:\\[[^\\]]*\\])?" +
+				"(?:/text\\(\\))?[\"']";
+
 	private static final Pattern _assetObjectPattern = Pattern.compile(
 		"[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*(?:\\(\\))?)*\\.getAssetObject\\(\\)");
 	private static final Pattern _variablePattern = Pattern.compile(
 		"(\\w+)\\s*=\\s*[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*(?:\\(\\))?)*" +
 			"\\.getAssetObject\\(\\)");
 
+	private final String _getObjectEntryFieldValueFunction;
+	private final String _getObjectEntryFileEntryJSONFunction;
 	private final JournalArticleTagRewriter _journalArticleTagRewriter =
 		new JournalArticleTagRewriter();
 	private final JSONObject _modelsJSONObject;
