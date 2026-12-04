@@ -369,21 +369,6 @@ public class WidgetTemplateMigrator {
 		return iterator.next();
 	}
 
-	private String _getSourceClassName(String script) {
-		if (script.contains("BlogsEntry")) {
-			return BlogsEntry.class.getName();
-		}
-
-		if (script.contains("JournalArticle") ||
-			script.contains("getArticle") ||
-			script.contains("liferay_journal")) {
-
-			return JournalArticle.class.getName();
-		}
-
-		return null;
-	}
-
 	private Map<String, String> _getSourceClassNames(
 		CMSMigrationContext cmsMigrationContext) {
 
@@ -545,6 +530,8 @@ public class WidgetTemplateMigrator {
 
 			_updateDisplayStyle(
 				sourceDDMTemplate, unmigratedPortletPreferencesList);
+			_updateDisplayStyle(
+				sourceDDMTemplate, untypedPortletPreferencesList);
 		}
 
 		String sourceClassName = null;
@@ -553,12 +540,6 @@ public class WidgetTemplateMigrator {
 			Iterator<String> iterator = listedSourceClassNames.iterator();
 
 			sourceClassName = iterator.next();
-		}
-		else if (listedSourceClassNames.isEmpty() &&
-				 !untypedPortletPreferencesList.isEmpty()) {
-
-			sourceClassName = _getSourceClassName(
-				sourceDDMTemplate.getScript());
 		}
 
 		String contentName = _contentNames.get(sourceClassName);
@@ -577,7 +558,6 @@ public class WidgetTemplateMigrator {
 			ddmTemplate = _addDDMTemplate(cmsMigrationContext, ddmTemplate);
 
 			_updateDisplayStyle(ddmTemplate, migratedPortletPreferencesList);
-			_updateDisplayStyle(ddmTemplate, untypedPortletPreferencesList);
 
 			cmsMigrationReport.addWarning(
 				StringBundler.concat(
@@ -588,9 +568,10 @@ public class WidgetTemplateMigrator {
 		if (!untypedPortletPreferencesList.isEmpty()) {
 			cmsMigrationReport.addWarning(
 				StringBundler.concat(
-					messagePrefix, "is used to list every asset type, so its ",
-					"copy for the migrated ", contentName,
-					" must be reviewed for other asset types"));
+					messagePrefix,
+					"is used to list every asset type, so those Asset ",
+					"Publishers keep the original widget template and do not ",
+					"list the migrated ", contentName));
 		}
 
 		_migrateTemplate(
