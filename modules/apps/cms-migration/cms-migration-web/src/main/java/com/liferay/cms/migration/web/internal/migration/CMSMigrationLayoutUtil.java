@@ -11,6 +11,7 @@ import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.Layout;
+import com.liferay.portal.kernel.service.LayoutLocalServiceUtil;
 
 /**
  * @author Lucas Emanuel
@@ -31,9 +32,24 @@ public class CMSMigrationLayoutUtil {
 			}
 		}
 
+		if (!layout.isDraftLayout()) {
+			return StringBundler.concat(
+				layout.getFriendlyURL(), " (site ", descriptiveName, ", PLID ",
+				layout.getPlid(), ")");
+		}
+
+		String friendlyURL = layout.getFriendlyURL();
+
+		Layout publishedLayout = LayoutLocalServiceUtil.fetchLayout(
+			layout.getClassPK());
+
+		if (publishedLayout != null) {
+			friendlyURL = publishedLayout.getFriendlyURL();
+		}
+
 		return StringBundler.concat(
-			layout.getFriendlyURL(), " (site ", descriptiveName, ", PLID ",
-			layout.getPlid(), ")");
+			friendlyURL, " (site ", descriptiveName, ", PLID ",
+			layout.getPlid(), ", draft)");
 	}
 
 	private static final Log _log = LogFactoryUtil.getLog(

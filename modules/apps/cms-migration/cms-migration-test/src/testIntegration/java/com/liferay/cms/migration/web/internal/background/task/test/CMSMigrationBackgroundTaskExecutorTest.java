@@ -3970,6 +3970,44 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 	}
 
 	@Test
+	public void testExecuteWithRewritePagesAndDraftLayoutWarning()
+		throws Exception {
+
+		Layout layout = LayoutTestUtil.addTypeContentLayout(_group);
+
+		Layout draftLayout = layout.fetchDraftLayout();
+
+		PortletPreferences portletPreferences =
+			LayoutTestUtil.getPortletPreferences(
+				draftLayout,
+				PortletIdCodec.encode(
+					PortletKeys.DOCUMENT_LIBRARY,
+					RandomTestUtil.randomString()));
+
+		portletPreferences.setValue(
+			"selectedGroupExternalReferenceCode",
+			_group.getExternalReferenceCode());
+
+		portletPreferences.store();
+
+		BackgroundTaskResult backgroundTaskResult = _execute(
+			_group.getGroupId(), true);
+
+		_assertSuccessful(backgroundTaskResult);
+
+		String statusMessage = backgroundTaskResult.getStatusMessage();
+
+		Assert.assertTrue(
+			statusMessage,
+			statusMessage.contains(
+				StringBundler.concat(
+					"The Documents and Media widget on the page ",
+					layout.getFriendlyURL(), " (site ",
+					_group.getDescriptiveName(), ", PLID ",
+					draftLayout.getPlid(), ", draft)")));
+	}
+
+	@Test
 	public void testExecuteWithRewritePagesAndImageCustomCSS()
 		throws Exception {
 
