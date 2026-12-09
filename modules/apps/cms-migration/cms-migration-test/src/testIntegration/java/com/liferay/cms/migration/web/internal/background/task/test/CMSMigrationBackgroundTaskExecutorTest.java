@@ -2821,6 +2821,7 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 		String content = _renderAssetPublisherWidgetTemplate(
 			portletLayout, objectEntry, "CMS-MIGRATION-CONTENT-DISPLAY");
 
+		Assert.assertTrue(content, content.contains("class=\"asset-content\""));
 		Assert.assertTrue(
 			content, content.contains("class=\"journal-content-article\""));
 	}

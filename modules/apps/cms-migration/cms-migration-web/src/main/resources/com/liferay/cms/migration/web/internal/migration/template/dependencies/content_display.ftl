@@ -11,12 +11,14 @@ on.
 	<#list entries as curEntry>
 		<#assign objectEntry = curEntry.getAssetRenderer().getAssetObject() />
 
-		<@liferay_info["info-list-basic-list"]
-			infoListObjects=[objectEntry]
-			itemRendererKey="com.liferay.template.internal.info.item.renderer.TemplateInfoItemTemplatedRenderer"
-			listStyleKey="unstyled"
-			templateKey=templateEntryId
-		/>
+		<div class="asset-content">
+			<@liferay_info["info-list-basic-list"]
+				infoListObjects=[objectEntry]
+				itemRendererKey="com.liferay.template.internal.info.item.renderer.TemplateInfoItemTemplatedRenderer"
+				listStyleKey="unstyled"
+				templateKey=templateEntryId
+			/>
+		</div>
 
 		<#if getterUtil.getBoolean(enableReadingTime!"")>
 			<@liferay_reading_time["reading-time"]
