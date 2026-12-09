@@ -24,7 +24,14 @@ import com.liferay.fragment.service.FragmentEntryLinkLocalService;
 import com.liferay.journal.constants.JournalContentPortletKeys;
 import com.liferay.journal.model.JournalArticle;
 import com.liferay.journal.service.JournalArticleLocalService;
+import com.liferay.layout.page.template.model.LayoutPageTemplateStructure;
+import com.liferay.layout.page.template.model.LayoutPageTemplateStructureRel;
+import com.liferay.layout.page.template.service.LayoutPageTemplateStructureLocalService;
+import com.liferay.layout.page.template.service.LayoutPageTemplateStructureRelLocalService;
 import com.liferay.layout.util.UpdateLayoutModifiedDateThreadLocal;
+import com.liferay.layout.util.structure.LayoutStructure;
+import com.liferay.layout.util.structure.LayoutStructureItem;
+import com.liferay.layout.util.structure.StyledLayoutStructureItem;
 import com.liferay.object.model.ObjectDefinition;
 import com.liferay.object.model.ObjectEntry;
 import com.liferay.petra.lang.SafeCloseable;
@@ -97,6 +104,10 @@ public class PortletReferenceRewriter {
 		JournalArticleLocalService journalArticleLocalService,
 		JournalTemplateMigrator journalTemplateMigrator,
 		JSONFactory jsonFactory, LayoutLocalService layoutLocalService,
+		LayoutPageTemplateStructureLocalService
+			layoutPageTemplateStructureLocalService,
+		LayoutPageTemplateStructureRelLocalService
+			layoutPageTemplateStructureRelLocalService,
 		Portal portal,
 		PortletPreferencesLocalService portletPreferencesLocalService,
 		RepositoryLocalService repositoryLocalService,
@@ -117,6 +128,10 @@ public class PortletReferenceRewriter {
 		_journalTemplateMigrator = journalTemplateMigrator;
 		_jsonFactory = jsonFactory;
 		_layoutLocalService = layoutLocalService;
+		_layoutPageTemplateStructureLocalService =
+			layoutPageTemplateStructureLocalService;
+		_layoutPageTemplateStructureRelLocalService =
+			layoutPageTemplateStructureRelLocalService;
 		_portal = portal;
 		_portletPreferencesLocalService = portletPreferencesLocalService;
 		_repositoryLocalService = repositoryLocalService;
@@ -143,6 +158,8 @@ public class PortletReferenceRewriter {
 				UpdateLayoutModifiedDateThreadLocal.
 					setUpdateLayoutModifiedDateWithSafeCloseable(
 						updateLayoutModifiedDate)) {
+
+			Map<Long, List<Long>> fragmentEntryLinkIdsMap = new HashMap<>();
 
 			for (com.liferay.portal.kernel.model.PortletPreferences
 					portletPreferences :
@@ -178,7 +195,8 @@ public class PortletReferenceRewriter {
 								JournalContentPortletKeys.JOURNAL_CONTENT)) {
 
 						_replaceWebContentDisplay(
-							cmsMigrationContext, layout, portletId);
+							cmsMigrationContext, fragmentEntryLinkIdsMap,
+							layout, portletId);
 					}
 					else if (cmsMigrationContext.isMigrateFileEntries() &&
 							 (portletName.equals(
@@ -200,6 +218,8 @@ public class PortletReferenceRewriter {
 					);
 				}
 			}
+
+			_addImageCustomCSS(fragmentEntryLinkIdsMap, layout);
 		}
 	}
 
@@ -222,6 +242,75 @@ public class PortletReferenceRewriter {
 				" browses the classic library and has no counterpart for CMS ",
 				"files")
 		);
+	}
+
+	private void _addImageCustomCSS(
+			Map<Long, List<Long>> fragmentEntryLinkIdsMap, Layout layout)
+		throws Exception {
+
+		if (fragmentEntryLinkIdsMap.isEmpty()) {
+			return;
+		}
+
+		LayoutPageTemplateStructure layoutPageTemplateStructure =
+			_layoutPageTemplateStructureLocalService.
+				fetchLayoutPageTemplateStructure(
+					layout.getGroupId(), layout.getPlid());
+
+		if (layoutPageTemplateStructure == null) {
+			return;
+		}
+
+		for (Map.Entry<Long, List<Long>> entry :
+				fragmentEntryLinkIdsMap.entrySet()) {
+
+			LayoutPageTemplateStructureRel layoutPageTemplateStructureRel =
+				_layoutPageTemplateStructureRelLocalService.
+					fetchLayoutPageTemplateStructureRel(
+						layoutPageTemplateStructure.
+							getLayoutPageTemplateStructureId(),
+						entry.getKey());
+
+			if (layoutPageTemplateStructureRel == null) {
+				continue;
+			}
+
+			boolean changed = false;
+
+			LayoutStructure layoutStructure = LayoutStructure.of(
+				layoutPageTemplateStructureRel.getData());
+
+			for (long fragmentEntryLinkId : entry.getValue()) {
+				LayoutStructureItem layoutStructureItem =
+					layoutStructure.getLayoutStructureItemByFragmentEntryLinkId(
+						fragmentEntryLinkId);
+
+				if (!(layoutStructureItem instanceof
+						StyledLayoutStructureItem styledLayoutStructureItem)) {
+
+					continue;
+				}
+
+				String customCSS = GetterUtil.getString(
+					styledLayoutStructureItem.getCustomCSS());
+
+				styledLayoutStructureItem.setCustomCSS(
+					customCSS +
+						".[$FRAGMENT_CLASS$] img {\n\tmax-width: 100%;\n}\n");
+
+				changed = true;
+			}
+
+			if (changed) {
+				_layoutPageTemplateStructureRelLocalService.
+					updateLayoutPageTemplateStructureRel(
+						layoutPageTemplateStructureRel.
+							getLayoutPageTemplateStructureId(),
+						layoutPageTemplateStructureRel.
+							getSegmentsExperienceId(),
+						layoutStructure.toString());
+			}
+		}
 	}
 
 	private Map<String, String[]> _copyDecorationPreferences(
@@ -687,7 +776,8 @@ public class PortletReferenceRewriter {
 	}
 
 	private void _replaceWebContentDisplay(
-			CMSMigrationContext cmsMigrationContext, Layout layout,
+			CMSMigrationContext cmsMigrationContext,
+			Map<Long, List<Long>> fragmentEntryLinkIdsMap, Layout layout,
 			String portletId)
 		throws Exception {
 
@@ -745,8 +835,8 @@ public class PortletReferenceRewriter {
 
 		if (layout.isTypeContent()) {
 			if (!_replaceWithContentDisplayFragment(
-					cmsMigrationContext, layout, objectEntry, portletId,
-					templateEntryId)) {
+					cmsMigrationContext, fragmentEntryLinkIdsMap, layout,
+					objectEntry, portletId, templateEntryId)) {
 
 				return;
 			}
@@ -829,7 +919,8 @@ public class PortletReferenceRewriter {
 	}
 
 	private boolean _replaceWithContentDisplayFragment(
-			CMSMigrationContext cmsMigrationContext, Layout layout,
+			CMSMigrationContext cmsMigrationContext,
+			Map<Long, List<Long>> fragmentEntryLinkIdsMap, Layout layout,
 			ObjectEntry objectEntry, String portletId, long templateEntryId)
 		throws Exception {
 
@@ -871,6 +962,14 @@ public class PortletReferenceRewriter {
 		).toString();
 
 		for (FragmentEntryLink fragmentEntryLink : fragmentEntryLinks) {
+			List<Long> fragmentEntryLinkIds =
+				fragmentEntryLinkIdsMap.computeIfAbsent(
+					fragmentEntryLink.getSegmentsExperienceId(),
+					segmentsExperienceId -> new ArrayList<>());
+
+			fragmentEntryLinkIds.add(
+				fragmentEntryLink.getFragmentEntryLinkId());
+
 			fragmentEntryLink.setEditableValues(editableValues);
 			fragmentEntryLink.setRendererKey(
 				"com.liferay.fragment.internal.renderer." +
@@ -1191,6 +1290,10 @@ public class PortletReferenceRewriter {
 	private final JournalTemplateMigrator _journalTemplateMigrator;
 	private final JSONFactory _jsonFactory;
 	private final LayoutLocalService _layoutLocalService;
+	private final LayoutPageTemplateStructureLocalService
+		_layoutPageTemplateStructureLocalService;
+	private final LayoutPageTemplateStructureRelLocalService
+		_layoutPageTemplateStructureRelLocalService;
 	private final Portal _portal;
 	private final PortletPreferencesLocalService
 		_portletPreferencesLocalService;

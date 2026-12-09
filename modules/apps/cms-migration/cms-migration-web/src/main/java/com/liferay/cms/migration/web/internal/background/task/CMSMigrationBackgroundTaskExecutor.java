@@ -433,10 +433,11 @@ public class CMSMigrationBackgroundTaskExecutor
 				_groupLocalService, infoItemReferenceMapper,
 				informationTemplateGenerator, _journalArticleLocalService,
 				journalTemplateMigrator, _jsonFactory, _layoutLocalService,
-				_portal, _portletPreferencesLocalService,
-				_repositoryLocalService, _resourceActions,
-				_resourceLocalService, _resourcePermissionLocalService,
-				_saxReader,
+				_layoutPageTemplateStructureLocalService,
+				_layoutPageTemplateStructureRelLocalService, _portal,
+				_portletPreferencesLocalService, _repositoryLocalService,
+				_resourceActions, _resourceLocalService,
+				_resourcePermissionLocalService, _saxReader,
 				new WidgetTemplateGenerator(_ddmTemplateLocalService, _portal),
 				widgetTemplateMigrator);
 
