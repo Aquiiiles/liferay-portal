@@ -3908,9 +3908,10 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 			statusMessage.contains(
 				StringBundler.concat(
 					"The Web Content Display widget on ",
-					draftLayout.getFriendlyURL(), " (site ",
+					layout.getFriendlyURL(), " (site ",
 					_group.getDescriptiveName(), ", PLID ",
-					draftLayout.getPlid(), ") restricted who can view it")));
+					draftLayout.getPlid(),
+					", draft) restricted who can view it")));
 
 		ObjectEntry objectEntry = _getObjectEntry(journalArticle);
 
