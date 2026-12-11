@@ -507,7 +507,10 @@ public class PortletReferenceRewriter {
 		throws Exception {
 
 		Settings settings = FallbackKeysSettingsUtil.getSettings(
-			new PortletInstanceSettingsLocator(layout, portletId));
+			new PortletInstanceSettingsLocator(
+				layout, portletId,
+				"com.liferay.blogs.web.internal.configuration." +
+					"BlogsPortletInstanceConfiguration"));
 
 		return GetterUtil.getBoolean(
 			settings.getValue("enableReadingTime", "false"));
