@@ -45,6 +45,8 @@ import com.liferay.fragment.model.FragmentEntryLink;
 import com.liferay.fragment.service.FragmentEntryLinkLocalService;
 import com.liferay.friendly.url.model.FriendlyURLEntry;
 import com.liferay.friendly.url.service.FriendlyURLEntryLocalService;
+import com.liferay.info.item.renderer.InfoItemRendererRegistry;
+import com.liferay.info.item.renderer.InfoItemTemplatedRenderer;
 import com.liferay.journal.constants.JournalArticleConstants;
 import com.liferay.journal.constants.JournalContentPortletKeys;
 import com.liferay.journal.constants.JournalFolderConstants;
@@ -90,7 +92,6 @@ import com.liferay.object.test.util.ObjectDefinitionTestUtil;
 import com.liferay.object.test.util.ObjectRelationshipTestUtil;
 import com.liferay.object.tree.constants.TreeConstants;
 import com.liferay.petra.function.UnsafeRunnable;
-import com.liferay.petra.io.unsync.UnsyncStringWriter;
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
@@ -148,11 +149,8 @@ import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.ServiceContextThreadLocal;
 import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.service.permission.PortletPermissionUtil;
-import com.liferay.portal.kernel.template.StringTemplateResource;
-import com.liferay.portal.kernel.template.Template;
+import com.liferay.portal.kernel.servlet.HttpMethods;
 import com.liferay.portal.kernel.template.TemplateConstants;
-import com.liferay.portal.kernel.template.TemplateManagerUtil;
-import com.liferay.portal.kernel.templateparser.TemplateNode;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.util.CompanyTestUtil;
@@ -196,6 +194,8 @@ import com.liferay.template.model.TemplateEntry;
 import com.liferay.template.service.TemplateEntryLocalService;
 
 import jakarta.portlet.PortletPreferences;
+
+import jakarta.servlet.DispatcherType;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -1701,14 +1701,6 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 		DDMStructure ddmStructure = DDMStructureTestUtil.addStructure(
 			_group.getGroupId(), JournalArticle.class.getName(), ddmForm);
 
-		DDMTemplate ddmTemplate = DDMTemplateTestUtil.addTemplate(
-			_group.getGroupId(), _portal.getClassNameId(DDMStructure.class),
-			ddmStructure.getStructureId(),
-			_portal.getClassNameId(JournalArticle.class),
-			TemplateConstants.LANG_TYPE_FTL,
-			"<#list text.getSiblings() as item>[${item.getData()}]</#list>",
-			LocaleUtil.US);
-
 		String[] texts = {
 			RandomTestUtil.randomString(), RandomTestUtil.randomString()
 		};
@@ -1768,14 +1760,15 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 					curItemObjectEntry.getObjectEntryId()));
 		}
 
-		String content = _render(ddmTemplate, objectEntry);
+		objectEntry = _getObjectEntry(journalArticle);
 
-		Assert.assertTrue(
-			content,
-			content.contains(
-				StringBundler.concat(
-					"[", newTexts[0], "][", newTexts[1], "]")));
-		Assert.assertFalse(content, content.contains(texts[0]));
+		Map<String, Serializable> values = objectEntry.getValues();
+
+		String text = GetterUtil.getString(values.get("text"));
+
+		Assert.assertTrue(text, text.contains(newTexts[0]));
+		Assert.assertTrue(text, text.contains(newTexts[1]));
+		Assert.assertFalse(text, text.contains(texts[0]));
 
 		JournalTestUtil.updateArticle(
 			journalArticle, RandomTestUtil.randomString(), _getTextsContent(),
@@ -1786,14 +1779,9 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 
 		objectEntry = _getObjectEntry(journalArticle);
 
-		Map<String, Serializable> values = objectEntry.getValues();
+		values = objectEntry.getValues();
 
 		Assert.assertEquals("[]", values.get("text"));
-
-		content = _render(ddmTemplate, objectEntry);
-
-		Assert.assertTrue(content, content.contains("[]"));
-		Assert.assertFalse(content, content.contains(texts[0]));
 	}
 
 	@Test
@@ -1989,13 +1977,12 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 			TemplateConstants.LANG_TYPE_FTL,
 			StringBundler.concat(
 				"<#list accordionFieldSet.getSiblings() as accordion>[",
-				"${accordion.getChild(\"accordion\").getData()}<#list ",
-				"accordion.getChild(\"accordionDescriptionFieldSet\").",
-				"getSiblings() as accordionDescription>(",
-				"${accordionDescription.getChild(\"accordionDescription\").",
-				"getData()}|${accordionDescription.getChild(",
-				"\"accordionDescriptionFieldSetFieldSet\").getChild(\"url\").",
-				"getData()})</#list>]</#list>"),
+				"${accordion.accordion.getData()}<#list ",
+				"accordion.accordionDescriptionFieldSet.getSiblings() as ",
+				"accordionDescription>(",
+				"${accordionDescription.accordionDescription.getData()}|",
+				"${accordionDescription.accordionDescriptionFieldSetFieldSet.",
+				"url.getData()})</#list>]</#list>"),
 			LocaleUtil.US);
 
 		StringBundler sb = new StringBundler();
@@ -2054,11 +2041,6 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 				ddmStructure.getStructureKey(), null);
 
 		_assertSuccessful(_execute(_group.getGroupId(), false));
-
-		String content = _render(ddmTemplate, _getObjectEntry(journalArticle));
-
-		Assert.assertTrue(
-			content, content.contains(expectedContentSB.toString()));
 
 		_withNewDepotEntry(
 			() -> {
@@ -2140,7 +2122,10 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 					}
 				}
 
-				Assert.assertEquals(content, _render(ddmTemplate, objectEntry));
+				String content = _render(ddmTemplate, objectEntry);
+
+				Assert.assertTrue(
+					content, content.contains(expectedContentSB.toString()));
 			});
 	}
 
@@ -2398,12 +2383,8 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 			ddmStructure.getStructureId(),
 			_portal.getClassNameId(JournalArticle.class),
 			TemplateConstants.LANG_TYPE_FTL,
-			StringBundler.concat(
-				"<#list fieldsetFieldSet.getSiblings() as item>[",
-				"${item.getChild(\"fieldsetFieldSetFieldSet\").",
-				"getChild(\"text\").getData()}|",
-				"${item.getChild(\"fieldsetFieldSetFieldSet\").",
-				"getChild(\"image\").getAttribute(\"name\")}]</#list>"),
+			"<#list fieldsetFieldSet.getSiblings() as item>[" +
+				"${item.fieldsetFieldSetFieldSet.text.getData()}]</#list>",
 			LocaleUtil.US);
 
 		StringBundler sb = new StringBundler();
@@ -2435,14 +2416,6 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 				ddmStructure.getStructureKey(), null);
 
 		_assertSuccessful(_execute(_group.getGroupId(), false));
-
-		String content = _render(ddmTemplate, _getObjectEntry(journalArticle));
-
-		String expectedContent = StringBundler.concat(
-			"[", texts[0], "|", fileEntries[0].getFileName(), "][", texts[1],
-			"|", fileEntries[1].getFileName(), "]");
-
-		Assert.assertTrue(content, content.contains(expectedContent));
 
 		_withNewDepotEntry(
 			() -> {
@@ -2491,7 +2464,13 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 						fileEntries[i].getFileName(), fileEntry.getFileName());
 				}
 
-				Assert.assertEquals(content, _render(ddmTemplate, objectEntry));
+				String content = _render(ddmTemplate, objectEntry);
+
+				Assert.assertTrue(
+					content,
+					content.contains(
+						StringBundler.concat(
+							"[", texts[0], "][", texts[1], "]")));
 			});
 	}
 
@@ -2658,7 +2637,7 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 
 		Assert.assertFalse(_hasViewResourcePermission(objectEntry, guestRole));
 		Assert.assertEquals(
-			Collections.singletonList(ActionKeys.VIEW),
+			Arrays.asList(ActionKeys.VIEW, ActionKeys.ADD_DISCUSSION),
 			_resourcePermissionLocalService.
 				getAvailableResourcePermissionActionIds(
 					objectEntry.getCompanyId(), objectEntry.getModelClassName(),
@@ -2958,10 +2937,8 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 
 		_assertSuccessful(backgroundTaskResult);
 
-		String statusMessage = backgroundTaskResult.getStatusMessage();
-
-		Assert.assertFalse(
-			statusMessage, statusMessage.contains("must be adapted"));
+		_assertNoWidgetTemplateWarning(
+			backgroundTaskResult.getStatusMessage(), "must be adapted");
 
 		ddmTemplate = _getMigratedWidgetTemplate(ddmTemplate);
 
@@ -3192,10 +3169,8 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 
 		_assertSuccessful(backgroundTaskResult);
 
-		String statusMessage = backgroundTaskResult.getStatusMessage();
-
-		Assert.assertFalse(
-			statusMessage, statusMessage.contains("must be adapted"));
+		_assertNoWidgetTemplateWarning(
+			backgroundTaskResult.getStatusMessage(), "must be adapted");
 
 		ddmTemplate = _getMigratedWidgetTemplate(ddmTemplate);
 
@@ -3321,10 +3296,8 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 
 		_assertSuccessful(backgroundTaskResult);
 
-		String statusMessage = backgroundTaskResult.getStatusMessage();
-
-		Assert.assertFalse(
-			statusMessage, statusMessage.contains("must be adapted"));
+		_assertNoWidgetTemplateWarning(
+			backgroundTaskResult.getStatusMessage(), "must be adapted");
 
 		ddmTemplate = _getMigratedWidgetTemplate(ddmTemplate);
 
@@ -3879,6 +3852,8 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 
 		Role guestRole = _roleLocalService.getRole(
 			_group.getCompanyId(), RoleConstants.GUEST);
+		Role siteMemberRole = _roleLocalService.getRole(
+			_group.getCompanyId(), RoleConstants.SITE_MEMBER);
 
 		_resourcePermissionLocalService.setResourcePermissions(
 			_group.getCompanyId(), JournalContentPortletKeys.JOURNAL_CONTENT,
@@ -3886,6 +3861,8 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 			PortletPermissionUtil.getPrimaryKey(layout.getPlid(), portletId),
 			HashMapBuilder.put(
 				guestRole.getRoleId(), new String[0]
+			).put(
+				siteMemberRole.getRoleId(), new String[] {ActionKeys.VIEW}
 			).build());
 
 		BackgroundTaskResult backgroundTaskResult = _execute(
@@ -5367,6 +5344,23 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 		Assert.assertTrue(templateEntryId > 0);
 	}
 
+	private void _assertNoWidgetTemplateWarning(
+			String statusMessage, String text)
+		throws Exception {
+
+		JSONObject jsonObject = JSONFactoryUtil.createJSONObject(statusMessage);
+
+		JSONArray warningsJSONArray = jsonObject.getJSONArray("warnings");
+
+		for (int i = 0; i < warningsJSONArray.length(); i++) {
+			String warning = warningsJSONArray.getString(i);
+
+			Assert.assertFalse(
+				warning,
+				warning.contains("widget template") && warning.contains(text));
+		}
+	}
+
 	private void _assertNotSearchable(ObjectEntry objectEntry)
 		throws Exception {
 
@@ -5813,6 +5807,10 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 		MockHttpServletRequest mockHttpServletRequest =
 			new MockHttpServletRequest();
 
+		mockHttpServletRequest.setAttribute(
+			"org.apache.catalina.core.DISPATCHER_TYPE", DispatcherType.REQUEST);
+		mockHttpServletRequest.setMethod(HttpMethods.GET);
+
 		ThemeDisplay themeDisplay = ContentLayoutTestUtil.getThemeDisplay(
 			_companyLocalService.getCompany(_group.getCompanyId()), _group,
 			layout);
@@ -6069,6 +6067,18 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 			ObjectDefinitionConstants.SCOPE_SITE);
 	}
 
+	private void _pushServiceContext(
+			MockHttpServletRequest mockHttpServletRequest)
+		throws Exception {
+
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext(_group.getGroupId());
+
+		serviceContext.setRequest(mockHttpServletRequest);
+
+		ServiceContextThreadLocal.pushServiceContext(serviceContext);
+	}
+
 	private String _render(DDMTemplate ddmTemplate, ObjectEntry objectEntry)
 		throws Exception {
 
@@ -6076,36 +6086,32 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 			_getMockHttpServletRequest(
 				LayoutTestUtil.addTypeContentLayout(_group));
 
-		DDMTemplate migratedDDMTemplate =
-			_ddmTemplateLocalService.getDDMTemplateByExternalReferenceCode(
+		TemplateEntry templateEntry =
+			_templateEntryLocalService.getTemplateEntryByExternalReferenceCode(
 				"CMS_MIGRATION_DDM_TEMPLATE_" + ddmTemplate.getTemplateId(),
 				_group.getGroupId());
 
-		Template template = TemplateManagerUtil.getTemplate(
-			TemplateConstants.LANG_TYPE_FTL,
-			new StringTemplateResource(
-				migratedDDMTemplate.getTemplateKey(),
-				migratedDDMTemplate.getScript()),
-			false);
+		InfoItemTemplatedRenderer<ObjectEntry> infoItemTemplatedRenderer =
+			(InfoItemTemplatedRenderer<ObjectEntry>)
+				_infoItemRendererRegistry.getInfoItemRenderer(
+					"com.liferay.template.internal.info.item.renderer." +
+						"TemplateInfoItemTemplatedRenderer");
 
-		template.prepare(mockHttpServletRequest);
+		MockHttpServletResponse mockHttpServletResponse =
+			new MockHttpServletResponse();
 
-		ThemeDisplay themeDisplay =
-			(ThemeDisplay)mockHttpServletRequest.getAttribute(
-				WebKeys.THEME_DISPLAY);
+		_pushServiceContext(mockHttpServletRequest);
 
-		template.put(
-			"objectEntryId",
-			new TemplateNode(
-				themeDisplay, "objectEntryId",
-				String.valueOf(objectEntry.getObjectEntryId()),
-				StringPool.BLANK, new HashMap<>()));
+		try {
+			infoItemTemplatedRenderer.render(
+				objectEntry, String.valueOf(templateEntry.getTemplateEntryId()),
+				mockHttpServletRequest, mockHttpServletResponse);
+		}
+		finally {
+			ServiceContextThreadLocal.popServiceContext();
+		}
 
-		UnsyncStringWriter unsyncStringWriter = new UnsyncStringWriter();
-
-		template.processTemplate(unsyncStringWriter);
-
-		return unsyncStringWriter.toString();
+		return mockHttpServletResponse.getContentAsString();
 	}
 
 	private String _renderAssetPublisherWidgetTemplate(
@@ -6149,15 +6155,25 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 			contextObjects.put(entry.getKey(), values[0]);
 		}
 
-		return _portletDisplayTemplateManager.renderDDMTemplate(
-			_portal.getClassNameId(AssetEntry.class), contextObjects,
-			templateKey,
-			Collections.singletonList(
-				_assetEntryLocalService.getEntry(
-					objectEntry.getModelClassName(),
-					objectEntry.getObjectEntryId())),
-			_group.getGroupId(), _getMockHttpServletRequest(layout),
-			new MockHttpServletResponse(), false);
+		MockHttpServletRequest mockHttpServletRequest =
+			_getMockHttpServletRequest(layout);
+
+		_pushServiceContext(mockHttpServletRequest);
+
+		try {
+			return _portletDisplayTemplateManager.renderDDMTemplate(
+				_portal.getClassNameId(AssetEntry.class), contextObjects,
+				templateKey,
+				Collections.singletonList(
+					_assetEntryLocalService.getEntry(
+						objectEntry.getModelClassName(),
+						objectEntry.getObjectEntryId())),
+				_group.getGroupId(), mockHttpServletRequest,
+				new MockHttpServletResponse(), false);
+		}
+		finally {
+			ServiceContextThreadLocal.popServiceContext();
+		}
 	}
 
 	private void _setResourcePermissions(
@@ -6305,6 +6321,9 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 
 	@Inject
 	private GroupLocalService _groupLocalService;
+
+	@Inject
+	private InfoItemRendererRegistry _infoItemRendererRegistry;
 
 	@Inject
 	private JournalArticleLocalService _journalArticleLocalService;

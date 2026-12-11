@@ -23,6 +23,8 @@ import com.liferay.portal.kernel.service.CompanyLocalService;
 import com.liferay.portal.kernel.test.ReflectionTestUtil;
 import com.liferay.portal.kernel.test.portlet.MockLiferayPortletRenderRequest;
 import com.liferay.portal.kernel.test.portlet.MockLiferayPortletRenderResponse;
+import com.liferay.portal.kernel.test.portlet.MockPortalContext;
+import com.liferay.portal.kernel.test.portlet.MockResourceURL;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
@@ -37,6 +39,7 @@ import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portlet.test.MockLiferayPortletContext;
 
 import jakarta.portlet.Portlet;
+import jakarta.portlet.ResourceURL;
 
 import java.text.Format;
 
@@ -307,7 +310,15 @@ public class CMSMigrationDisplayContextTest {
 
 		mvcPortlet.render(
 			mockLiferayPortletRenderRequest,
-			new MockLiferayPortletRenderResponse());
+			new MockLiferayPortletRenderResponse() {
+
+				@Override
+				public ResourceURL createResourceURL() {
+					return new MockResourceURL(
+						new MockPortalContext(), "resource");
+				}
+
+			});
 
 		return ReflectionTestUtil.invoke(
 			mockLiferayPortletRenderRequest.getAttribute(
