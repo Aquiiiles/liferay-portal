@@ -35,6 +35,7 @@ import com.liferay.object.model.ObjectField;
 import com.liferay.object.service.ObjectFieldLocalService;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
+import com.liferay.portal.kernel.dao.orm.ActionableDynamicQuery;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
@@ -51,7 +52,6 @@ import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import java.io.InputStream;
 import java.io.Serializable;
 
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -97,9 +97,13 @@ public class FileEntryMigrator {
 		_portal = portal;
 	}
 
-	public int getCount(CMSMigrationContext cmsMigrationContext) {
-		return _dlFileEntryLocalService.getGroupFileEntriesCount(
-			cmsMigrationContext.getSourceGroupId());
+	public long getCount(CMSMigrationContext cmsMigrationContext)
+		throws PortalException {
+
+		ActionableDynamicQuery actionableDynamicQuery =
+			_getActionableDynamicQuery(cmsMigrationContext);
+
+		return actionableDynamicQuery.performCount();
 	}
 
 	public ObjectEntry migrate(
@@ -241,19 +245,15 @@ public class FileEntryMigrator {
 	public void migrateAll(CMSMigrationContext cmsMigrationContext)
 		throws PortalException {
 
-		int count = getCount(cmsMigrationContext);
+		ActionableDynamicQuery actionableDynamicQuery =
+			_getActionableDynamicQuery(cmsMigrationContext);
 
-		for (int start = 0; start < count; start += _BATCH_SIZE) {
-			List<DLFileEntry> dlFileEntries =
-				_dlFileEntryLocalService.getGroupFileEntries(
-					cmsMigrationContext.getSourceGroupId(), start,
-					start + _BATCH_SIZE);
-
-			for (DLFileEntry dlFileEntry : dlFileEntries) {
+		actionableDynamicQuery.setPerformActionMethod(
+			(DLFileEntry dlFileEntry) -> {
 				if (dlFileEntry.getRepositoryId() !=
 						cmsMigrationContext.getSourceGroupId()) {
 
-					continue;
+					return;
 				}
 
 				cmsMigrationContext.sendStatus(dlFileEntry.getTitle());
@@ -273,8 +273,22 @@ public class FileEntryMigrator {
 							exception.getMessage())
 					);
 				}
-			}
-		}
+			});
+
+		actionableDynamicQuery.performActions();
+	}
+
+	private ActionableDynamicQuery _getActionableDynamicQuery(
+		CMSMigrationContext cmsMigrationContext) {
+
+		ActionableDynamicQuery actionableDynamicQuery =
+			_dlFileEntryLocalService.getActionableDynamicQuery();
+
+		actionableDynamicQuery.setGroupId(
+			cmsMigrationContext.getSourceGroupId());
+		actionableDynamicQuery.setInterval(_BATCH_SIZE);
+
+		return actionableDynamicQuery;
 	}
 
 	private DDMFormValues _getDDMFormValues(
