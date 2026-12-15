@@ -4628,6 +4628,87 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 	}
 
 	@Test
+	public void testExecuteWithSiteScopedObjectDefinitionAndObjectRelationshipFromCompanyScopedObjectDefinition()
+		throws Exception {
+
+		_objectDefinition = _publishSiteScopedObjectDefinition(
+			_getTextObjectField("a" + RandomTestUtil.randomString()));
+
+		String relatedObjectFieldName = "a" + RandomTestUtil.randomString();
+
+		_relatedObjectDefinition =
+			ObjectDefinitionTestUtil.publishObjectDefinition(
+				Collections.singletonList(
+					_getTextObjectField(relatedObjectFieldName)));
+
+		ObjectRelationship objectRelationship =
+			ObjectRelationshipTestUtil.addObjectRelationship(
+				_objectRelationshipLocalService, _relatedObjectDefinition,
+				_objectDefinition);
+
+		ObjectEntry relatedObjectEntry =
+			_objectEntryLocalService.addObjectEntry(
+				0, TestPropsValues.getUserId(),
+				_relatedObjectDefinition.getObjectDefinitionId(),
+				ObjectEntryFolderConstants.
+					PARENT_OBJECT_ENTRY_FOLDER_ID_DEFAULT,
+				null,
+				HashMapBuilder.<String, Serializable>put(
+					relatedObjectFieldName, RandomTestUtil.randomString()
+				).build(),
+				ServiceContextTestUtil.getServiceContext());
+
+		ObjectField objectField = _objectFieldLocalService.getObjectField(
+			objectRelationship.getObjectFieldId2());
+
+		ObjectEntry objectEntry = _addObjectEntry(
+			_group.getGroupId(), objectField.getName(),
+			relatedObjectEntry.getObjectEntryId());
+
+		BackgroundTaskResult backgroundTaskResult = _executeWithObjectEntries(
+			false, StringPool.BLANK);
+
+		_assertSuccessful(backgroundTaskResult);
+
+		String statusMessage = backgroundTaskResult.getStatusMessage();
+
+		Assert.assertTrue(
+			statusMessage,
+			statusMessage.contains(
+				"Replaced the relationship " + objectRelationship.getName()));
+
+		ObjectDefinition objectDefinition =
+			_objectDefinitionLocalService.getObjectDefinition(
+				_objectDefinition.getObjectDefinitionId());
+
+		Assert.assertEquals(
+			ObjectDefinitionConstants.SCOPE_DEPOT, objectDefinition.getScope());
+
+		Assert.assertNull(
+			_objectRelationshipLocalService.fetchObjectRelationship(
+				objectRelationship.getObjectRelationshipId()));
+
+		objectField = _objectFieldLocalService.getObjectField(
+			_objectDefinition.getObjectDefinitionId(),
+			objectRelationship.getName() + "Id");
+
+		Assert.assertEquals(
+			ObjectFieldConstants.BUSINESS_TYPE_LONG_INTEGER,
+			objectField.getBusinessType());
+
+		objectEntry = _objectEntryLocalService.getObjectEntry(
+			objectEntry.getObjectEntryId());
+
+		Assert.assertEquals(_depotEntry.getGroupId(), objectEntry.getGroupId());
+
+		Map<String, Serializable> values = objectEntry.getValues();
+
+		Assert.assertEquals(
+			relatedObjectEntry.getObjectEntryId(),
+			values.get(objectField.getName()));
+	}
+
+	@Test
 	public void testExecuteWithSiteScopedObjectDefinitionAndObjectRelationshipObjectField()
 		throws Exception {
 
