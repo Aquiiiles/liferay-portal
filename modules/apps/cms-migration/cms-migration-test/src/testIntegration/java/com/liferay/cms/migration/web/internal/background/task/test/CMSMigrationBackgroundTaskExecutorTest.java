@@ -4679,6 +4679,59 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 	}
 
 	@Test
+	public void testExecuteWithSiteScopedObjectDefinitionAndObjectRelationshipWithoutObjectEntries()
+		throws Exception {
+
+		String objectFieldName = "a" + RandomTestUtil.randomString();
+
+		_objectDefinition = _publishSiteScopedObjectDefinition(
+			_getTextObjectField(objectFieldName));
+
+		ObjectEntry objectEntry = _addObjectEntry(
+			_group.getGroupId(), objectFieldName,
+			RandomTestUtil.randomString());
+
+		_relatedObjectDefinition = _publishSiteScopedObjectDefinition(
+			_getTextObjectField("a" + RandomTestUtil.randomString()));
+
+		ObjectRelationship objectRelationship =
+			ObjectRelationshipTestUtil.addObjectRelationship(
+				_objectRelationshipLocalService, _objectDefinition,
+				_relatedObjectDefinition);
+
+		BackgroundTaskResult backgroundTaskResult = _executeWithObjectEntries(
+			false, StringPool.BLANK);
+
+		_assertSuccessful(backgroundTaskResult);
+
+		String statusMessage = backgroundTaskResult.getStatusMessage();
+
+		Assert.assertFalse(
+			statusMessage,
+			statusMessage.contains(objectRelationship.getName()));
+
+		ObjectDefinition objectDefinition =
+			_objectDefinitionLocalService.getObjectDefinition(
+				_objectDefinition.getObjectDefinitionId());
+
+		Assert.assertEquals(
+			ObjectDefinitionConstants.SCOPE_DEPOT, objectDefinition.getScope());
+
+		ObjectDefinition relatedObjectDefinition =
+			_objectDefinitionLocalService.getObjectDefinition(
+				_relatedObjectDefinition.getObjectDefinitionId());
+
+		Assert.assertEquals(
+			ObjectDefinitionConstants.SCOPE_DEPOT,
+			relatedObjectDefinition.getScope());
+
+		objectEntry = _objectEntryLocalService.getObjectEntry(
+			objectEntry.getObjectEntryId());
+
+		Assert.assertEquals(_depotEntry.getGroupId(), objectEntry.getGroupId());
+	}
+
+	@Test
 	public void testExecuteWithSiteScopedObjectDefinitionAndObjectValidationRule()
 		throws Exception {
 
