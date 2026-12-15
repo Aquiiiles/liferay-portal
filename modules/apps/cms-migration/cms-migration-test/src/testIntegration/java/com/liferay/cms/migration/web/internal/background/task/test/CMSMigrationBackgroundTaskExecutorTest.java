@@ -76,6 +76,8 @@ import com.liferay.object.constants.ObjectFieldConstants;
 import com.liferay.object.constants.ObjectFieldSettingConstants;
 import com.liferay.object.constants.ObjectFolderConstants;
 import com.liferay.object.constants.ObjectRelationshipConstants;
+import com.liferay.object.constants.ObjectValidationRuleConstants;
+import com.liferay.object.constants.ObjectValidationRuleSettingConstants;
 import com.liferay.object.entry.folder.util.ObjectEntryFolderThreadLocal;
 import com.liferay.object.exception.NoSuchObjectEntryFolderException;
 import com.liferay.object.field.builder.AttachmentObjectFieldBuilder;
@@ -94,9 +96,11 @@ import com.liferay.object.service.ObjectEntryService;
 import com.liferay.object.service.ObjectFieldLocalService;
 import com.liferay.object.service.ObjectFolderLocalService;
 import com.liferay.object.service.ObjectRelationshipLocalService;
+import com.liferay.object.service.ObjectValidationRuleLocalService;
 import com.liferay.object.test.util.ObjectDefinitionTestUtil;
 import com.liferay.object.test.util.ObjectRelationshipTestUtil;
 import com.liferay.object.tree.constants.TreeConstants;
+import com.liferay.object.validation.rule.setting.builder.ObjectValidationRuleSettingBuilder;
 import com.liferay.petra.function.UnsafeRunnable;
 import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.lang.SafeCloseable;
@@ -4619,6 +4623,124 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 	}
 
 	@Test
+	public void testExecuteWithSiteScopedObjectDefinitionAndObjectRelationshipObjectField()
+		throws Exception {
+
+		String objectFieldName = "a" + RandomTestUtil.randomString();
+
+		_objectDefinition = ObjectDefinitionTestUtil.publishObjectDefinition(
+			"B" + RandomTestUtil.randomString(),
+			Collections.singletonList(_getTextObjectField(objectFieldName)),
+			ObjectDefinitionConstants.SCOPE_SITE);
+
+		_relatedObjectDefinition =
+			ObjectDefinitionTestUtil.publishObjectDefinition(
+				"A" + RandomTestUtil.randomString(),
+				Collections.singletonList(
+					_getTextObjectField("a" + RandomTestUtil.randomString())),
+				ObjectDefinitionConstants.SCOPE_SITE);
+
+		ObjectEntry objectEntry = _addObjectEntry(
+			_group.getGroupId(), objectFieldName,
+			RandomTestUtil.randomString());
+
+		ObjectRelationship objectRelationship =
+			ObjectRelationshipTestUtil.addObjectRelationship(
+				_objectRelationshipLocalService, _objectDefinition,
+				_relatedObjectDefinition);
+
+		ObjectField objectField = _objectFieldLocalService.getObjectField(
+			objectRelationship.getObjectFieldId2());
+
+		ObjectEntry relatedObjectEntry =
+			_objectEntryLocalService.addObjectEntry(
+				_group.getGroupId(), TestPropsValues.getUserId(),
+				_relatedObjectDefinition.getObjectDefinitionId(),
+				ObjectEntryFolderConstants.
+					PARENT_OBJECT_ENTRY_FOLDER_ID_DEFAULT,
+				null,
+				HashMapBuilder.<String, Serializable>put(
+					objectField.getName(), objectEntry.getObjectEntryId()
+				).build(),
+				ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
+
+		_assertSuccessful(_executeWithObjectEntries(false, StringPool.BLANK));
+
+		objectEntry = _objectEntryLocalService.getObjectEntry(
+			objectEntry.getObjectEntryId());
+
+		Assert.assertEquals(_depotEntry.getGroupId(), objectEntry.getGroupId());
+
+		relatedObjectEntry = _objectEntryLocalService.getObjectEntry(
+			relatedObjectEntry.getObjectEntryId());
+
+		Assert.assertEquals(
+			_depotEntry.getGroupId(), relatedObjectEntry.getGroupId());
+	}
+
+	@Test
+	public void testExecuteWithSiteScopedObjectDefinitionAndObjectValidationRule()
+		throws Exception {
+
+		String objectFieldName = "a" + RandomTestUtil.randomString();
+
+		_objectDefinition = _publishSiteScopedObjectDefinition(
+			_getTextObjectField(objectFieldName));
+
+		ObjectEntry objectEntry = _addObjectEntry(
+			_group.getGroupId(), objectFieldName,
+			RandomTestUtil.randomString());
+
+		String errorLabel = RandomTestUtil.randomString();
+
+		ObjectField objectField = _objectFieldLocalService.getObjectField(
+			_objectDefinition.getObjectDefinitionId(), objectFieldName);
+
+		_objectValidationRuleLocalService.addObjectValidationRule(
+			StringPool.BLANK, TestPropsValues.getUserId(),
+			_objectDefinition.getObjectDefinitionId(), true,
+			ObjectValidationRuleConstants.ENGINE_TYPE_DDM,
+			Collections.singletonMap(LocaleUtil.US, errorLabel),
+			Collections.singletonMap(
+				LocaleUtil.US, RandomTestUtil.randomString()),
+			ObjectValidationRuleConstants.OUTPUT_TYPE_PARTIAL_VALIDATION,
+			"match(" + objectFieldName + ", \"^$\")", false,
+			Collections.singletonList(
+				new ObjectValidationRuleSettingBuilder(
+				).name(
+					ObjectValidationRuleSettingConstants.
+						NAME_OUTPUT_OBJECT_FIELD_ID
+				).value(
+					String.valueOf(objectField.getObjectFieldId())
+				).build()));
+
+		BackgroundTaskResult backgroundTaskResult = _executeWithObjectEntries(
+			false, StringPool.BLANK);
+
+		_assertSuccessful(backgroundTaskResult);
+
+		String statusMessage = backgroundTaskResult.getStatusMessage();
+
+		Assert.assertTrue(
+			statusMessage,
+			statusMessage.contains(
+				StringBundler.concat(
+					"Cleared the object field ", objectFieldName,
+					" of the object entry ",
+					objectEntry.getExternalReferenceCode())));
+		Assert.assertTrue(statusMessage, statusMessage.contains(errorLabel));
+
+		objectEntry = _objectEntryLocalService.getObjectEntry(
+			objectEntry.getObjectEntryId());
+
+		Assert.assertEquals(_depotEntry.getGroupId(), objectEntry.getGroupId());
+
+		Map<String, Serializable> values = objectEntry.getValues();
+
+		Assert.assertTrue(Validator.isNull(values.get(objectFieldName)));
+	}
+
+	@Test
 	public void testExecuteWithSiteScopedObjectDefinitionAndTitleObjectField()
 		throws Exception {
 
@@ -6762,6 +6884,9 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 
 	@Inject
 	private ObjectRelationshipLocalService _objectRelationshipLocalService;
+
+	@Inject
+	private ObjectValidationRuleLocalService _objectValidationRuleLocalService;
 
 	private Set<Long> _originalObjectDefinitionIds;
 
