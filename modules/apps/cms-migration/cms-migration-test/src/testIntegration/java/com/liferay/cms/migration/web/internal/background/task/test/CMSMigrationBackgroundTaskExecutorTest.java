@@ -4612,7 +4612,12 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 
 		Assert.assertTrue(
 			statusMessage,
-			statusMessage.contains(objectRelationship.getName()));
+			statusMessage.contains(
+				StringBundler.concat(
+					objectRelationship.getName(),
+					" points to the object definition ",
+					_relatedObjectDefinition.getName(),
+					", which is not migrated")));
 
 		ObjectDefinition objectDefinition =
 			_objectDefinitionLocalService.getObjectDefinition(
@@ -4676,6 +4681,67 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 
 		Assert.assertEquals(
 			_depotEntry.getGroupId(), relatedObjectEntry.getGroupId());
+	}
+
+	@Test
+	public void testExecuteWithSiteScopedObjectDefinitionAndObjectRelationshipToSkippedObjectDefinition()
+		throws Exception {
+
+		String objectFieldName = "a" + RandomTestUtil.randomString();
+
+		_objectDefinition = _publishSiteScopedObjectDefinition(
+			_getTextObjectField(objectFieldName));
+
+		_addObjectEntry(
+			_group.getGroupId(), objectFieldName,
+			RandomTestUtil.randomString());
+
+		ObjectRelationshipTestUtil.addObjectRelationship(
+			_objectRelationshipLocalService, _objectDefinition,
+			ObjectDefinitionTestUtil.publishObjectDefinition());
+
+		String relatedObjectFieldName = "a" + RandomTestUtil.randomString();
+
+		_relatedObjectDefinition = _publishSiteScopedObjectDefinition(
+			_getTextObjectField(relatedObjectFieldName));
+
+		_objectEntryLocalService.addObjectEntry(
+			_group.getGroupId(), TestPropsValues.getUserId(),
+			_relatedObjectDefinition.getObjectDefinitionId(),
+			ObjectEntryFolderConstants.PARENT_OBJECT_ENTRY_FOLDER_ID_DEFAULT,
+			null,
+			HashMapBuilder.<String, Serializable>put(
+				relatedObjectFieldName, RandomTestUtil.randomString()
+			).build(),
+			ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
+
+		ObjectRelationship objectRelationship =
+			ObjectRelationshipTestUtil.addObjectRelationship(
+				_objectRelationshipLocalService, _objectDefinition,
+				_relatedObjectDefinition);
+
+		BackgroundTaskResult backgroundTaskResult = _executeWithObjectEntries(
+			false, StringPool.BLANK);
+
+		_assertSuccessful(backgroundTaskResult);
+
+		String statusMessage = backgroundTaskResult.getStatusMessage();
+
+		Assert.assertTrue(
+			statusMessage,
+			statusMessage.contains(
+				StringBundler.concat(
+					objectRelationship.getName(),
+					" points to the object definition ",
+					_objectDefinition.getName(), ", which was skipped")));
+
+		ObjectDefinition relatedObjectDefinition =
+			_objectDefinitionLocalService.getObjectDefinition(
+				_relatedObjectDefinition.getObjectDefinitionId());
+
+		Assert.assertEquals(
+			ObjectDefinitionConstants.SCOPE_SITE,
+			relatedObjectDefinition.getScope());
 	}
 
 	@Test
