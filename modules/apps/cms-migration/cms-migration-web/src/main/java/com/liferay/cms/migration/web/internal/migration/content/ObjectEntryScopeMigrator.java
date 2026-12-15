@@ -293,8 +293,8 @@ public class ObjectEntryScopeMigrator {
 	private List<ObjectDefinition> _getObjectDefinitions(
 		CMSMigrationContext cmsMigrationContext, boolean warn) {
 
-		List<ObjectDefinition> objectDefinitions = new ArrayList<>();
 		Set<Long> objectDefinitionIds = new HashSet<>();
+		List<ObjectDefinition> objectDefinitions = new ArrayList<>();
 		List<ObjectDefinition> relatedObjectDefinitions = new ArrayList<>();
 
 		for (ObjectDefinition objectDefinition :
@@ -357,97 +357,85 @@ public class ObjectEntryScopeMigrator {
 		boolean added = true;
 
 		while (added) {
-			added = false;
+			added = relatedObjectDefinitions.removeIf(
+				relatedObjectDefinition -> {
+					if (!_hasObjectRelationship(
+							relatedObjectDefinition.getObjectDefinitionId(),
+							objectDefinitionIds)) {
 
-			for (ObjectDefinition relatedObjectDefinition :
-					new ArrayList<>(relatedObjectDefinitions)) {
+						return false;
+					}
 
-				if (!_hasObjectRelationship(
-						relatedObjectDefinition.getObjectDefinitionId(),
-						objectDefinitionIds)) {
+					objectDefinitions.add(relatedObjectDefinition);
+					objectDefinitionIds.add(
+						relatedObjectDefinition.getObjectDefinitionId());
 
-					continue;
-				}
-
-				objectDefinitions.add(relatedObjectDefinition);
-
-				objectDefinitionIds.add(
-					relatedObjectDefinition.getObjectDefinitionId());
-
-				relatedObjectDefinitions.remove(relatedObjectDefinition);
-
-				added = true;
-			}
+					return true;
+				});
 		}
 
 		boolean removed = true;
-
 		Set<Long> skippedObjectDefinitionIds = new HashSet<>();
 
 		while (removed) {
-			removed = false;
+			removed = objectDefinitions.removeIf(
+				objectDefinition -> {
+					ObjectRelationship objectRelationship =
+						_fetchUnmigratedObjectRelationship(
+							objectDefinition.getObjectDefinitionId(),
+							objectDefinitionIds);
 
-			for (ObjectDefinition objectDefinition :
-					new ArrayList<>(objectDefinitions)) {
-
-				ObjectRelationship objectRelationship =
-					_fetchUnmigratedObjectRelationship(
-						objectDefinition.getObjectDefinitionId(),
-						objectDefinitionIds);
-
-				if (objectRelationship == null) {
-					continue;
-				}
-
-				long unmigratedObjectDefinitionId =
-					objectRelationship.getObjectDefinitionId1();
-
-				if (objectDefinitionIds.contains(
-						unmigratedObjectDefinitionId)) {
-
-					unmigratedObjectDefinitionId =
-						objectRelationship.getObjectDefinitionId2();
-				}
-
-				objectDefinitions.remove(objectDefinition);
-
-				objectDefinitionIds.remove(
-					objectDefinition.getObjectDefinitionId());
-
-				removed = true;
-
-				skippedObjectDefinitionIds.add(
-					objectDefinition.getObjectDefinitionId());
-
-				if (warn) {
-					String status = "is not migrated";
-
-					if (skippedObjectDefinitionIds.contains(
-							unmigratedObjectDefinitionId)) {
-
-						status = "was skipped";
+					if (objectRelationship == null) {
+						return false;
 					}
 
-					ObjectDefinition unmigratedObjectDefinition =
-						_objectDefinitionLocalService.fetchObjectDefinition(
-							unmigratedObjectDefinitionId);
+					long unmigratedObjectDefinitionId =
+						objectRelationship.getObjectDefinitionId1();
 
-					cmsMigrationContext.getCMSMigrationReport(
-					).addWarning(
-						StringBundler.concat(
-							"Skipped the object definition ",
-							objectDefinition.getName(),
-							" because its relationship ",
-							objectRelationship.getName(),
-							" points to the object definition ",
-							unmigratedObjectDefinition.getName(), ", which ",
-							status)
-					);
-				}
-			}
+					if (objectDefinitionIds.contains(
+							unmigratedObjectDefinitionId)) {
+
+						unmigratedObjectDefinitionId =
+							objectRelationship.getObjectDefinitionId2();
+					}
+
+					objectDefinitionIds.remove(
+						objectDefinition.getObjectDefinitionId());
+
+					skippedObjectDefinitionIds.add(
+						objectDefinition.getObjectDefinitionId());
+
+					if (warn) {
+						String status = "is not migrated";
+
+						if (skippedObjectDefinitionIds.contains(
+								unmigratedObjectDefinitionId)) {
+
+							status = "was skipped";
+						}
+
+						ObjectDefinition unmigratedObjectDefinition =
+							_objectDefinitionLocalService.fetchObjectDefinition(
+								unmigratedObjectDefinitionId);
+
+						cmsMigrationContext.getCMSMigrationReport(
+						).addWarning(
+							StringBundler.concat(
+								"Skipped the object definition ",
+								objectDefinition.getName(),
+								" because its relationship ",
+								objectRelationship.getName(),
+								" points to the object definition ",
+								unmigratedObjectDefinition.getName(),
+								", which ", status)
+						);
+					}
+
+					return true;
+				});
 		}
 
-		return _sort(objectDefinitions);
+		return _sortByObjectRelationship(objectDefinitions);
 	}
 
 	private String _getTitle(
@@ -763,7 +751,7 @@ public class ObjectEntryScopeMigrator {
 			).build());
 	}
 
-	private List<ObjectDefinition> _sort(
+	private List<ObjectDefinition> _sortByObjectRelationship(
 		List<ObjectDefinition> objectDefinitions) {
 
 		List<ObjectDefinition> sortedObjectDefinitions = new ArrayList<>();
