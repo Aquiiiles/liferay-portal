@@ -264,6 +264,7 @@ public class ObjectEntryScopeMigrator {
 
 		List<ObjectDefinition> objectDefinitions = new ArrayList<>();
 		Set<Long> objectDefinitionIds = new HashSet<>();
+		List<ObjectDefinition> relatedObjectDefinitions = new ArrayList<>();
 
 		for (ObjectDefinition objectDefinition :
 				_objectDefinitionLocalService.getObjectDefinitions(
@@ -280,24 +281,33 @@ public class ObjectEntryScopeMigrator {
 				continue;
 			}
 
-			int objectEntriesCount =
+			int depotObjectEntriesCount =
+				_objectEntryLocalService.getObjectEntriesCount(
+					cmsMigrationContext.getDepotGroupId(),
+					objectDefinition.getObjectDefinitionId());
+			int sourceObjectEntriesCount =
 				_objectEntryLocalService.getObjectEntriesCount(
 					cmsMigrationContext.getSourceGroupId(),
 					objectDefinition.getObjectDefinitionId());
 
-			if (objectEntriesCount == 0) {
-				continue;
-			}
+			boolean migratable = false;
 
-			objectEntriesCount +=
-				_objectEntryLocalService.getObjectEntriesCount(
-					cmsMigrationContext.getDepotGroupId(),
-					objectDefinition.getObjectDefinitionId());
-
-			if (objectEntriesCount ==
+			if ((depotObjectEntriesCount + sourceObjectEntriesCount) ==
 					_objectEntryLocalService.getObjectEntriesCount(
 						objectDefinition.getObjectDefinitionId())) {
 
+				migratable = true;
+			}
+
+			if (sourceObjectEntriesCount == 0) {
+				if (migratable) {
+					relatedObjectDefinitions.add(objectDefinition);
+				}
+
+				continue;
+			}
+
+			if (migratable) {
 				objectDefinitions.add(objectDefinition);
 				objectDefinitionIds.add(
 					objectDefinition.getObjectDefinitionId());
@@ -310,6 +320,32 @@ public class ObjectEntryScopeMigrator {
 						objectDefinition.getName(),
 						" because other sites have entries of it")
 				);
+			}
+		}
+
+		boolean added = true;
+
+		while (added) {
+			added = false;
+
+			for (ObjectDefinition relatedObjectDefinition :
+					new ArrayList<>(relatedObjectDefinitions)) {
+
+				if (!_hasObjectRelationship(
+						relatedObjectDefinition.getObjectDefinitionId(),
+						objectDefinitionIds)) {
+
+					continue;
+				}
+
+				objectDefinitions.add(relatedObjectDefinition);
+
+				objectDefinitionIds.add(
+					relatedObjectDefinition.getObjectDefinitionId());
+
+				relatedObjectDefinitions.remove(relatedObjectDefinition);
+
+				added = true;
 			}
 		}
 
@@ -440,6 +476,24 @@ public class ObjectEntryScopeMigrator {
 		}
 
 		return GetterUtil.getString(value);
+	}
+
+	private boolean _hasObjectRelationship(
+		long objectDefinitionId, Set<Long> objectDefinitionIds) {
+
+		if (ListUtil.exists(
+				_objectRelationshipLocalService.getAllObjectRelationships(
+					objectDefinitionId),
+				objectRelationship ->
+					objectDefinitionIds.contains(
+						objectRelationship.getObjectDefinitionId1()) ||
+					objectDefinitionIds.contains(
+						objectRelationship.getObjectDefinitionId2()))) {
+
+			return true;
+		}
+
+		return false;
 	}
 
 	private boolean _hasParentObjectDefinition(
