@@ -20,6 +20,8 @@ import com.liferay.object.constants.ObjectDefinitionConstants;
 import com.liferay.object.constants.ObjectEntryFolderConstants;
 import com.liferay.object.constants.ObjectFieldConstants;
 import com.liferay.object.constants.ObjectFieldSettingConstants;
+import com.liferay.object.constants.ObjectRelationshipConstants;
+import com.liferay.object.exception.ObjectValidationRuleEngineException;
 import com.liferay.object.field.setting.util.ObjectFieldSettingUtil;
 import com.liferay.object.model.ObjectDefinition;
 import com.liferay.object.model.ObjectEntry;
@@ -33,6 +35,7 @@ import com.liferay.object.service.ObjectEntryLocalService;
 import com.liferay.object.service.ObjectEntryVersionLocalService;
 import com.liferay.object.service.ObjectFieldLocalService;
 import com.liferay.object.service.ObjectRelationshipLocalService;
+import com.liferay.object.validation.rule.ObjectValidationRuleResult;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.dao.orm.QueryUtil;
@@ -50,8 +53,10 @@ import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import java.io.Serializable;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -189,6 +194,45 @@ public class ObjectEntryScopeMigrator {
 		}
 	}
 
+	private Map<String, String> _getErrorMessages(Throwable throwable) {
+		while (throwable != null) {
+			if (throwable instanceof
+					ObjectValidationRuleEngineException
+						objectValidationRuleEngineException) {
+
+				List<ObjectValidationRuleResult> objectValidationRuleResults =
+					objectValidationRuleEngineException.
+						getObjectValidationRuleResults();
+
+				if (ListUtil.isEmpty(objectValidationRuleResults)) {
+					return Collections.emptyMap();
+				}
+
+				Map<String, String> errorMessages = new LinkedHashMap<>();
+
+				for (ObjectValidationRuleResult objectValidationRuleResult :
+						objectValidationRuleResults) {
+
+					if (Validator.isNull(
+							objectValidationRuleResult.getObjectFieldName())) {
+
+						return Collections.emptyMap();
+					}
+
+					errorMessages.put(
+						objectValidationRuleResult.getObjectFieldName(),
+						objectValidationRuleResult.getErrorMessage());
+				}
+
+				return errorMessages;
+			}
+
+			throwable = throwable.getCause();
+		}
+
+		return Collections.emptyMap();
+	}
+
 	private long _getMigratedFileEntryId(
 		CMSMigrationContext cmsMigrationContext, long fileEntryId,
 		ObjectField objectField) {
@@ -308,7 +352,7 @@ public class ObjectEntryScopeMigrator {
 			}
 		}
 
-		return objectDefinitions;
+		return _sort(objectDefinitions);
 	}
 
 	private String _getTitle(
@@ -398,8 +442,89 @@ public class ObjectEntryScopeMigrator {
 		return GetterUtil.getString(value);
 	}
 
+	private boolean _hasParentObjectDefinition(
+		long objectDefinitionId, Set<Long> parentObjectDefinitionIds) {
+
+		for (ObjectRelationship objectRelationship :
+				_objectRelationshipLocalService.
+					getObjectRelationshipsByObjectDefinitionId2(
+						objectDefinitionId)) {
+
+			if ((objectRelationship.getObjectDefinitionId1() !=
+					objectDefinitionId) &&
+				!StringUtil.equals(
+					objectRelationship.getType(),
+					ObjectRelationshipConstants.TYPE_MANY_TO_MANY) &&
+				parentObjectDefinitionIds.contains(
+					objectRelationship.getObjectDefinitionId1())) {
+
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	private void _migrate(
 			CMSMigrationContext cmsMigrationContext,
+			ObjectDefinition objectDefinition, ObjectEntry objectEntry,
+			long objectEntryFolderId, List<ObjectField> objectFields,
+			List<String> titleObjectFieldNames)
+		throws PortalException {
+
+		try {
+			_moveObjectEntry(
+				cmsMigrationContext, Collections.emptySet(), objectDefinition,
+				objectEntry, objectEntryFolderId, objectFields,
+				titleObjectFieldNames);
+		}
+		catch (Exception exception1) {
+			Map<String, String> errorMessages = _getErrorMessages(exception1);
+
+			if (errorMessages.isEmpty()) {
+				throw exception1;
+			}
+
+			Map<String, Serializable> values = objectEntry.getValues();
+
+			try {
+				_moveObjectEntry(
+					cmsMigrationContext, errorMessages.keySet(),
+					objectDefinition, objectEntry, objectEntryFolderId,
+					objectFields, titleObjectFieldNames);
+			}
+			catch (Exception exception2) {
+				exception1.addSuppressed(exception2);
+
+				throw exception1;
+			}
+
+			for (Map.Entry<String, String> entry : errorMessages.entrySet()) {
+				cmsMigrationContext.getCMSMigrationReport(
+				).addWarning(
+					StringBundler.concat(
+						"Cleared the object field ", entry.getKey(),
+						" of the object entry ",
+						objectEntry.getExternalReferenceCode(),
+						" because its value \"",
+						StringUtil.shorten(
+							GetterUtil.getString(values.get(entry.getKey())),
+							255),
+						"\" does not meet a validation rule: ",
+						entry.getValue())
+				);
+			}
+		}
+
+		cmsMigrationContext.getCMSMigrationReport(
+		).increment(
+			"object-entries"
+		);
+	}
+
+	private void _moveObjectEntry(
+			CMSMigrationContext cmsMigrationContext,
+			Set<String> invalidObjectFieldNames,
 			ObjectDefinition objectDefinition, ObjectEntry objectEntry,
 			long objectEntryFolderId, List<ObjectField> objectFields,
 			List<String> titleObjectFieldNames)
@@ -422,6 +547,11 @@ public class ObjectEntryScopeMigrator {
 
 		Map<String, Serializable> values = new HashMap<>(
 			objectEntry.getValues());
+
+		for (String invalidObjectFieldName : invalidObjectFieldNames) {
+			values.put(invalidObjectFieldName, null);
+			values.replace(invalidObjectFieldName + "_i18n", null);
+		}
 
 		_putAttachmentValues(
 			cmsMigrationContext, objectDefinition, objectEntry, objectFields,
@@ -452,11 +582,6 @@ public class ObjectEntryScopeMigrator {
 		_objectEntryLocalService.moveObjectEntry(
 			cmsMigrationContext.getUserId(), objectEntry.getObjectEntryId(),
 			objectEntryFolderId, values, serviceContext);
-
-		cmsMigrationContext.getCMSMigrationReport(
-		).increment(
-			"object-entries"
-		);
 	}
 
 	private void _putAttachmentValues(
@@ -548,6 +673,52 @@ public class ObjectEntryScopeMigrator {
 				LocalizedValuesUtil.truncate(
 					_getTitle(objectEntry, titleObjectFieldNames, values), 280)
 			).build());
+	}
+
+	private List<ObjectDefinition> _sort(
+		List<ObjectDefinition> objectDefinitions) {
+
+		List<ObjectDefinition> sortedObjectDefinitions = new ArrayList<>();
+
+		Set<Long> objectDefinitionIds = new HashSet<>();
+
+		for (ObjectDefinition objectDefinition : objectDefinitions) {
+			objectDefinitionIds.add(objectDefinition.getObjectDefinitionId());
+		}
+
+		while (sortedObjectDefinitions.size() < objectDefinitions.size()) {
+			int size = sortedObjectDefinitions.size();
+
+			for (ObjectDefinition objectDefinition : objectDefinitions) {
+				if (!objectDefinitionIds.contains(
+						objectDefinition.getObjectDefinitionId()) ||
+					_hasParentObjectDefinition(
+						objectDefinition.getObjectDefinitionId(),
+						objectDefinitionIds)) {
+
+					continue;
+				}
+
+				sortedObjectDefinitions.add(objectDefinition);
+
+				objectDefinitionIds.remove(
+					objectDefinition.getObjectDefinitionId());
+			}
+
+			if (size < sortedObjectDefinitions.size()) {
+				continue;
+			}
+
+			for (ObjectDefinition objectDefinition : objectDefinitions) {
+				if (objectDefinitionIds.contains(
+						objectDefinition.getObjectDefinitionId())) {
+
+					sortedObjectDefinitions.add(objectDefinition);
+				}
+			}
+		}
+
+		return sortedObjectDefinitions;
 	}
 
 	private final AssetCategoryFilter _assetCategoryFilter;
