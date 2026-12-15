@@ -426,7 +426,8 @@ public class CMSMigrationBackgroundTaskExecutor
 					_objectDefinitionLocalService, objectDefinitionMigrator,
 					_objectDefinitionSettingLocalService,
 					_objectEntryLocalService, _objectFieldLocalService,
-					_objectFieldSettingLocalService, _objectFolderLocalService),
+					_objectFieldSettingLocalService, _objectFolderLocalService,
+					_objectRelationshipLocalService),
 				_objectEntryFolderLocalService, _objectEntryLocalService,
 				_objectEntryVersionLocalService, _objectFieldLocalService,
 				_objectRelationshipLocalService);

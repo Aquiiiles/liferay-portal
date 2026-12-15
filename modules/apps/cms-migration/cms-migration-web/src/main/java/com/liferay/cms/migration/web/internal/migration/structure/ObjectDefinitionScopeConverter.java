@@ -12,19 +12,24 @@ import com.liferay.object.constants.ObjectDefinitionSettingConstants;
 import com.liferay.object.constants.ObjectFieldConstants;
 import com.liferay.object.constants.ObjectFieldSettingConstants;
 import com.liferay.object.constants.ObjectFolderConstants;
+import com.liferay.object.constants.ObjectRelationshipConstants;
+import com.liferay.object.field.builder.LongIntegerObjectFieldBuilder;
 import com.liferay.object.model.ObjectDefinition;
 import com.liferay.object.model.ObjectDefinitionSetting;
 import com.liferay.object.model.ObjectEntry;
 import com.liferay.object.model.ObjectField;
 import com.liferay.object.model.ObjectFieldSetting;
 import com.liferay.object.model.ObjectFolder;
+import com.liferay.object.model.ObjectRelationship;
 import com.liferay.object.service.ObjectDefinitionLocalService;
 import com.liferay.object.service.ObjectDefinitionSettingLocalService;
 import com.liferay.object.service.ObjectEntryLocalService;
 import com.liferay.object.service.ObjectFieldLocalService;
 import com.liferay.object.service.ObjectFieldSettingLocalService;
 import com.liferay.object.service.ObjectFolderLocalService;
+import com.liferay.object.service.ObjectRelationshipLocalService;
 import com.liferay.petra.string.StringBundler;
+import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.service.ServiceContext;
@@ -50,7 +55,8 @@ public class ObjectDefinitionScopeConverter {
 		ObjectEntryLocalService objectEntryLocalService,
 		ObjectFieldLocalService objectFieldLocalService,
 		ObjectFieldSettingLocalService objectFieldSettingLocalService,
-		ObjectFolderLocalService objectFolderLocalService) {
+		ObjectFolderLocalService objectFolderLocalService,
+		ObjectRelationshipLocalService objectRelationshipLocalService) {
 
 		_objectDefinitionLocalService = objectDefinitionLocalService;
 		_objectDefinitionMigrator = objectDefinitionMigrator;
@@ -60,12 +66,15 @@ public class ObjectDefinitionScopeConverter {
 		_objectFieldLocalService = objectFieldLocalService;
 		_objectFieldSettingLocalService = objectFieldSettingLocalService;
 		_objectFolderLocalService = objectFolderLocalService;
+		_objectRelationshipLocalService = objectRelationshipLocalService;
 	}
 
 	public ObjectDefinition convert(
 			CMSMigrationContext cmsMigrationContext,
 			ObjectDefinition objectDefinition)
 		throws PortalException {
+
+		_replaceObjectRelationships(cmsMigrationContext, objectDefinition);
 
 		_addTitleObjectField(cmsMigrationContext, objectDefinition);
 
@@ -125,6 +134,40 @@ public class ObjectDefinitionScopeConverter {
 		);
 
 		return objectDefinition;
+	}
+
+	public boolean isReplaceableObjectRelationship(
+		long objectDefinitionId, ObjectRelationship objectRelationship) {
+
+		if ((objectRelationship.getObjectDefinitionId1() ==
+				objectDefinitionId) ||
+			(objectRelationship.getObjectDefinitionId2() !=
+				objectDefinitionId) ||
+			objectRelationship.isEdge() || objectRelationship.isReverse() ||
+			objectRelationship.isSystem() ||
+			StringUtil.equals(
+				objectRelationship.getType(),
+				ObjectRelationshipConstants.TYPE_MANY_TO_MANY)) {
+
+			return false;
+		}
+
+		ObjectDefinition objectDefinition =
+			_objectDefinitionLocalService.fetchObjectDefinition(
+				objectRelationship.getObjectDefinitionId1());
+
+		if ((objectDefinition == null) ||
+			StringUtil.equals(
+				objectDefinition.getScope(),
+				ObjectDefinitionConstants.SCOPE_DEPOT) ||
+			StringUtil.equals(
+				objectDefinition.getScope(),
+				ObjectDefinitionConstants.SCOPE_SITE)) {
+
+			return false;
+		}
+
+		return true;
 	}
 
 	private void _addAcceptedGroupId(
@@ -191,19 +234,17 @@ public class ObjectDefinitionScopeConverter {
 			cmsMigrationContext, objectDefinition);
 	}
 
-	private void _copyTitleValue(
-			CMSMigrationContext cmsMigrationContext, ObjectEntry objectEntry)
+	private void _copyValue(
+			CMSMigrationContext cmsMigrationContext, ObjectEntry objectEntry,
+			String sourceObjectFieldName, String targetObjectFieldName)
 		throws PortalException {
 
 		Map<String, Serializable> values = objectEntry.getValues();
 
-		Serializable value = values.get(
-			CMSMigrationConstants.OBJECT_FIELD_NAME_TITLE);
+		Serializable value = values.get(sourceObjectFieldName);
 
 		if (Validator.isNull(value) ||
-			Validator.isNotNull(
-				values.get(
-					CMSMigrationConstants.OBJECT_FIELD_NAME_LEGACY_TITLE))) {
+			Validator.isNotNull(values.get(targetObjectFieldName))) {
 
 			return;
 		}
@@ -226,9 +267,99 @@ public class ObjectDefinitionScopeConverter {
 			HashMapBuilder.<String, Serializable>putAll(
 				values
 			).put(
-				CMSMigrationConstants.OBJECT_FIELD_NAME_LEGACY_TITLE, value
+				targetObjectFieldName, value
 			).build(),
 			serviceContext);
+	}
+
+	private void _replaceObjectRelationships(
+			CMSMigrationContext cmsMigrationContext,
+			ObjectDefinition objectDefinition)
+		throws PortalException {
+
+		for (ObjectRelationship objectRelationship :
+				_objectRelationshipLocalService.
+					getObjectRelationshipsByObjectDefinitionId2(
+						objectDefinition.getObjectDefinitionId())) {
+
+			if (!isReplaceableObjectRelationship(
+					objectDefinition.getObjectDefinitionId(),
+					objectRelationship)) {
+
+				continue;
+			}
+
+			String objectFieldName = StringUtil.shorten(
+				objectRelationship.getName(), 39, StringPool.BLANK);
+
+			objectFieldName += "Id";
+
+			ObjectField objectField = _objectFieldLocalService.fetchObjectField(
+				objectDefinition.getObjectDefinitionId(), objectFieldName);
+
+			if ((objectField != null) &&
+				!objectField.compareBusinessType(
+					ObjectFieldConstants.BUSINESS_TYPE_LONG_INTEGER)) {
+
+				throw new PortalException(
+					StringBundler.concat(
+						"The relationship ", objectRelationship.getName(),
+						" cannot be replaced by the field ", objectFieldName,
+						" because it already exists"));
+			}
+
+			_objectDefinitionMigrator.addObjectField(
+				cmsMigrationContext, objectDefinition,
+				new LongIntegerObjectFieldBuilder(
+				).externalReferenceCode(
+					objectFieldName
+				).indexed(
+					true
+				).labelMap(
+					objectRelationship.getLabelMap()
+				).name(
+					objectFieldName
+				).build());
+
+			ObjectField relationshipObjectField =
+				_objectFieldLocalService.getObjectField(
+					objectRelationship.getObjectFieldId2());
+
+			for (long groupId :
+					new long[] {
+						cmsMigrationContext.getDepotGroupId(),
+						cmsMigrationContext.getSourceGroupId()
+					}) {
+
+				for (ObjectEntry objectEntry :
+						_objectEntryLocalService.getObjectEntries(
+							groupId, objectDefinition.getObjectDefinitionId(),
+							QueryUtil.ALL_POS, QueryUtil.ALL_POS)) {
+
+					_copyValue(
+						cmsMigrationContext, objectEntry,
+						relationshipObjectField.getName(), objectFieldName);
+				}
+			}
+
+			_objectRelationshipLocalService.deleteObjectRelationship(
+				objectRelationship);
+
+			ObjectDefinition relatedObjectDefinition =
+				_objectDefinitionLocalService.getObjectDefinition(
+					objectRelationship.getObjectDefinitionId1());
+
+			cmsMigrationContext.getCMSMigrationReport(
+			).addWarning(
+				StringBundler.concat(
+					"Replaced the relationship ", objectRelationship.getName(),
+					" of the object definition ", objectDefinition.getName(),
+					" with the field ", objectFieldName,
+					" because the object definition ",
+					relatedObjectDefinition.getName(),
+					" cannot be moved to the space")
+			);
+		}
 	}
 
 	private void _replaceTitleObjectField(
@@ -269,7 +400,10 @@ public class ObjectDefinitionScopeConverter {
 						groupId, objectDefinition.getObjectDefinitionId(),
 						QueryUtil.ALL_POS, QueryUtil.ALL_POS)) {
 
-				_copyTitleValue(cmsMigrationContext, objectEntry);
+				_copyValue(
+					cmsMigrationContext, objectEntry,
+					CMSMigrationConstants.OBJECT_FIELD_NAME_TITLE,
+					CMSMigrationConstants.OBJECT_FIELD_NAME_LEGACY_TITLE);
 			}
 		}
 
@@ -316,5 +450,7 @@ public class ObjectDefinitionScopeConverter {
 	private final ObjectFieldSettingLocalService
 		_objectFieldSettingLocalService;
 	private final ObjectFolderLocalService _objectFolderLocalService;
+	private final ObjectRelationshipLocalService
+		_objectRelationshipLocalService;
 
 }

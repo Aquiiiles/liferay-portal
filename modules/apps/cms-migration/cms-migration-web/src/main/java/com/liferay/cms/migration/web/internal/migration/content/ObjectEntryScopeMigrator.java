@@ -207,6 +207,12 @@ public class ObjectEntryScopeMigrator {
 					objectDefinitionId));
 
 		for (ObjectRelationship objectRelationship : objectRelationships) {
+			if (_objectDefinitionScopeConverter.isReplaceableObjectRelationship(
+					objectDefinitionId, objectRelationship)) {
+
+				continue;
+			}
+
 			if (!objectDefinitionIds.contains(
 					objectRelationship.getObjectDefinitionId1()) ||
 				!objectDefinitionIds.contains(
