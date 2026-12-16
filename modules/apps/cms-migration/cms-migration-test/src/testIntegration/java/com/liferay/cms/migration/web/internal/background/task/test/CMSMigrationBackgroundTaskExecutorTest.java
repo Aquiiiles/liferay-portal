@@ -3662,6 +3662,56 @@ public class CMSMigrationBackgroundTaskExecutorTest {
 	}
 
 	@Test
+	public void testExecuteWithRewritePagesAndCustomFacet() throws Exception {
+		String optionValue = RandomTestUtil.randomString();
+
+		DDMStructure ddmStructure = _addSelectDDMStructure(optionValue);
+
+		JournalTestUtil.addArticleWithXMLContent(
+			_group.getGroupId(),
+			DDMStructureTestUtil.getSampleStructuredContent(
+				"choice", "[\"" + optionValue + "\"]"),
+			ddmStructure.getStructureKey(), null);
+
+		Layout layout = LayoutTestUtil.addTypePortletLayout(_group);
+
+		String aggregationField = StringBundler.concat(
+			"ddm__keyword__", ddmStructure.getStructureId(), "__choice_",
+			LocaleUtil.toLanguageId(LocaleUtil.US));
+
+		String portletId = LayoutTestUtil.addPortletToLayout(
+			layout,
+			"com_liferay_portal_search_web_custom_facet_portlet_" +
+				"CustomFacetPortlet",
+			HashMapBuilder.put(
+				"aggregationField", new String[] {aggregationField}
+			).build());
+
+		BackgroundTaskResult backgroundTaskResult = _execute(
+			_group.getGroupId(), true);
+
+		_assertSuccessful(backgroundTaskResult);
+
+		PortletPreferences portletPreferences =
+			_portletPreferencesLocalService.getPreferences(
+				layout.getCompanyId(), PortletKeys.PREFS_OWNER_ID_DEFAULT,
+				PortletKeys.PREFS_OWNER_TYPE_LAYOUT, layout.getPlid(),
+				portletId);
+
+		Assert.assertEquals(
+			"nestedFieldArray.choice.value_keyword_lowercase",
+			portletPreferences.getValue("aggregationField", null));
+
+		String statusMessage = backgroundTaskResult.getStatusMessage();
+
+		Assert.assertTrue(
+			statusMessage,
+			statusMessage.contains(
+				"aggregates the migrated content instead of the structure " +
+					"field " + aggregationField));
+	}
+
+	@Test
 	public void testExecuteWithRewritePagesAndDisplayPageTemplateWithFileLink()
 		throws Exception {
 
