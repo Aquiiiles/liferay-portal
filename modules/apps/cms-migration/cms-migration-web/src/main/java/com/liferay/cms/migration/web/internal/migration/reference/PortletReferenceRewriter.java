@@ -13,11 +13,17 @@ import com.liferay.blogs.constants.BlogsPortletKeys;
 import com.liferay.blogs.model.BlogsEntry;
 import com.liferay.cms.migration.web.internal.migration.CMSMigrationContext;
 import com.liferay.cms.migration.web.internal.migration.CMSMigrationLayoutUtil;
+import com.liferay.cms.migration.web.internal.migration.structure.CMSMigrationDDMFormFieldUtil;
 import com.liferay.cms.migration.web.internal.migration.template.InformationTemplateGenerator;
 import com.liferay.cms.migration.web.internal.migration.template.JournalTemplateMigrator;
 import com.liferay.cms.migration.web.internal.migration.template.WidgetTemplateGenerator;
 import com.liferay.cms.migration.web.internal.migration.template.WidgetTemplateMigrator;
 import com.liferay.document.library.constants.DLPortletKeys;
+import com.liferay.dynamic.data.mapping.model.DDMForm;
+import com.liferay.dynamic.data.mapping.model.DDMFormField;
+import com.liferay.dynamic.data.mapping.model.DDMStructure;
+import com.liferay.dynamic.data.mapping.service.DDMStructureLocalService;
+import com.liferay.dynamic.data.mapping.util.DDMIndexer;
 import com.liferay.fragment.constants.FragmentConstants;
 import com.liferay.fragment.model.FragmentEntryLink;
 import com.liferay.fragment.service.FragmentEntryLinkLocalService;
@@ -32,8 +38,11 @@ import com.liferay.layout.util.UpdateLayoutModifiedDateThreadLocal;
 import com.liferay.layout.util.structure.LayoutStructure;
 import com.liferay.layout.util.structure.LayoutStructureItem;
 import com.liferay.layout.util.structure.StyledLayoutStructureItem;
+import com.liferay.object.constants.ObjectFieldConstants;
 import com.liferay.object.model.ObjectDefinition;
 import com.liferay.object.model.ObjectEntry;
+import com.liferay.object.model.ObjectField;
+import com.liferay.object.service.ObjectFieldLocalService;
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
@@ -60,6 +69,7 @@ import com.liferay.portal.kernel.settings.Settings;
 import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
+import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.PortletKeys;
 import com.liferay.portal.kernel.util.StringUtil;
@@ -78,6 +88,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -97,6 +108,7 @@ public class PortletReferenceRewriter {
 		AssetEntryLocalService assetEntryLocalService,
 		AssetPublisherHelper assetPublisherHelper,
 		AssetQueryReferenceRewriter assetQueryReferenceRewriter,
+		DDMStructureLocalService ddmStructureLocalService,
 		FragmentEntryLinkLocalService fragmentEntryLinkLocalService,
 		GroupLocalService groupLocalService,
 		InfoItemReferenceMapper infoItemReferenceMapper,
@@ -108,7 +120,7 @@ public class PortletReferenceRewriter {
 			layoutPageTemplateStructureLocalService,
 		LayoutPageTemplateStructureRelLocalService
 			layoutPageTemplateStructureRelLocalService,
-		Portal portal,
+		ObjectFieldLocalService objectFieldLocalService, Portal portal,
 		PortletPreferencesLocalService portletPreferencesLocalService,
 		RepositoryLocalService repositoryLocalService,
 		ResourceActions resourceActions,
@@ -120,6 +132,7 @@ public class PortletReferenceRewriter {
 		_assetEntryLocalService = assetEntryLocalService;
 		_assetPublisherHelper = assetPublisherHelper;
 		_assetQueryReferenceRewriter = assetQueryReferenceRewriter;
+		_ddmStructureLocalService = ddmStructureLocalService;
 		_fragmentEntryLinkLocalService = fragmentEntryLinkLocalService;
 		_groupLocalService = groupLocalService;
 		_infoItemReferenceMapper = infoItemReferenceMapper;
@@ -132,6 +145,7 @@ public class PortletReferenceRewriter {
 			layoutPageTemplateStructureLocalService;
 		_layoutPageTemplateStructureRelLocalService =
 			layoutPageTemplateStructureRelLocalService;
+		_objectFieldLocalService = objectFieldLocalService;
 		_portal = portal;
 		_portletPreferencesLocalService = portletPreferencesLocalService;
 		_repositoryLocalService = repositoryLocalService;
@@ -205,6 +219,13 @@ public class PortletReferenceRewriter {
 								  DLPortletKeys.MEDIA_GALLERY_DISPLAY))) {
 
 						_addDocumentLibraryWidgetWarning(
+							cmsMigrationContext, layout, portletId);
+					}
+					else if (portletName.equals(
+								"com_liferay_portal_search_web_custom_facet_" +
+									"portlet_CustomFacetPortlet")) {
+
+						_rewriteCustomFacet(
 							cmsMigrationContext, layout, portletId);
 					}
 				}
@@ -335,6 +356,33 @@ public class PortletReferenceRewriter {
 		}
 
 		return preferences;
+	}
+
+	private DDMFormField _getDDMFormField(
+		DDMStructure ddmStructure, String name) {
+
+		DDMForm ddmForm = ddmStructure.getDDMForm();
+
+		Map<String, DDMFormField> ddmFormFieldsReferencesMap =
+			ddmForm.getDDMFormFieldsReferencesMap(true);
+
+		DDMFormField ddmFormField = ddmFormFieldsReferencesMap.get(name);
+
+		if (ddmFormField != null) {
+			return ddmFormField;
+		}
+
+		for (Locale locale : ddmForm.getAvailableLocales()) {
+			String suffix =
+				StringPool.UNDERLINE + LocaleUtil.toLanguageId(locale);
+
+			if (name.endsWith(suffix)) {
+				return ddmFormFieldsReferencesMap.get(
+					name.substring(0, name.length() - suffix.length()));
+			}
+		}
+
+		return null;
 	}
 
 	private long _getDisplayStyleGroupId(
@@ -501,6 +549,50 @@ public class PortletReferenceRewriter {
 		}
 
 		return values[0];
+	}
+
+	private String _getValueFieldName(ObjectField objectField) {
+		if (objectField.isIndexedAsKeyword() ||
+			Objects.equals(
+				objectField.getBusinessType(),
+				ObjectFieldConstants.BUSINESS_TYPE_MULTISELECT_PICKLIST)) {
+
+			return "value_keyword";
+		}
+
+		String dbType = objectField.getDBType();
+
+		if (dbType.equals(ObjectFieldConstants.DB_TYPE_BIG_DECIMAL) ||
+			dbType.equals(ObjectFieldConstants.DB_TYPE_DOUBLE)) {
+
+			return "value_double";
+		}
+
+		if (dbType.equals(ObjectFieldConstants.DB_TYPE_BOOLEAN)) {
+			return "value_boolean";
+		}
+
+		if (dbType.equals(ObjectFieldConstants.DB_TYPE_DATE) ||
+			dbType.equals(ObjectFieldConstants.DB_TYPE_DATE_TIME)) {
+
+			return "value_date";
+		}
+
+		if (dbType.equals(ObjectFieldConstants.DB_TYPE_INTEGER)) {
+			return "value_integer";
+		}
+
+		if (dbType.equals(ObjectFieldConstants.DB_TYPE_LONG)) {
+			return "value_long";
+		}
+
+		if (dbType.equals(ObjectFieldConstants.DB_TYPE_CLOB) ||
+			dbType.equals(ObjectFieldConstants.DB_TYPE_STRING)) {
+
+			return "value_keyword_lowercase";
+		}
+
+		return null;
 	}
 
 	private boolean _isReadingTimeEnabled(Layout layout, String portletId)
@@ -1269,6 +1361,100 @@ public class PortletReferenceRewriter {
 		}
 	}
 
+	private void _rewriteCustomFacet(
+			CMSMigrationContext cmsMigrationContext, Layout layout,
+			String portletId)
+		throws Exception {
+
+		PortletPreferences portletPreferences =
+			_portletPreferencesLocalService.getPreferences(
+				layout.getCompanyId(), PortletKeys.PREFS_OWNER_ID_DEFAULT,
+				PortletKeys.PREFS_OWNER_TYPE_LAYOUT, layout.getPlid(),
+				portletId);
+
+		String aggregationField = portletPreferences.getValue(
+			"aggregationField", StringPool.BLANK);
+
+		if (!aggregationField.startsWith(DDMIndexer.DDM_FIELD_PREFIX)) {
+			return;
+		}
+
+		String[] aggregationFieldParts = StringUtil.split(
+			aggregationField, DDMIndexer.DDM_FIELD_SEPARATOR);
+
+		if (aggregationFieldParts.length != 4) {
+			return;
+		}
+
+		long ddmStructureId = GetterUtil.getLong(aggregationFieldParts[2]);
+
+		ObjectDefinition objectDefinition =
+			cmsMigrationContext.getObjectDefinition(
+				JournalArticle.class.getName(), ddmStructureId);
+
+		if (objectDefinition == null) {
+			return;
+		}
+
+		DDMFormField ddmFormField = _getDDMFormField(
+			_ddmStructureLocalService.getDDMStructure(ddmStructureId),
+			aggregationFieldParts[3]);
+
+		ObjectField objectField = null;
+
+		if (ddmFormField != null) {
+			objectField = _objectFieldLocalService.fetchObjectField(
+				objectDefinition.getObjectDefinitionId(),
+				CMSMigrationDDMFormFieldUtil.getObjectFieldName(ddmFormField));
+		}
+
+		String valueFieldName = null;
+
+		if ((objectField != null) && objectField.isIndexed()) {
+			valueFieldName = _getValueFieldName(objectField);
+		}
+
+		String label =
+			"The Custom Facet on " +
+				CMSMigrationLayoutUtil.getDescription(layout);
+
+		if (valueFieldName == null) {
+			cmsMigrationContext.getCMSMigrationReport(
+			).addWarning(
+				StringBundler.concat(
+					label, " aggregates the structure field ", aggregationField,
+					", which has no indexed object field counterpart, so it ",
+					"only counts the classic content")
+			);
+
+			return;
+		}
+
+		portletPreferences.setValue(
+			"aggregationField",
+			StringBundler.concat(
+				"nestedFieldArray.", objectField.getName(), StringPool.PERIOD,
+				valueFieldName));
+
+		_portletPreferencesLocalService.updatePreferences(
+			PortletKeys.PREFS_OWNER_ID_DEFAULT,
+			PortletKeys.PREFS_OWNER_TYPE_LAYOUT, layout.getPlid(), portletId,
+			portletPreferences);
+
+		cmsMigrationContext.getCMSMigrationReport(
+		).addWarning(
+			StringBundler.concat(
+				label, " aggregates the migrated content instead of the ",
+				"structure field ", aggregationField, ", so it no longer ",
+				"counts the classic content")
+		);
+
+		cmsMigrationContext.getCMSMigrationReport(
+		).increment(
+			"widgets"
+		);
+	}
+
 	private String _toString(Map<String, String[]> settings) {
 		StringBuilder sb = new StringBuilder();
 
@@ -1285,6 +1471,7 @@ public class PortletReferenceRewriter {
 	private final AssetEntryLocalService _assetEntryLocalService;
 	private final AssetPublisherHelper _assetPublisherHelper;
 	private final AssetQueryReferenceRewriter _assetQueryReferenceRewriter;
+	private final DDMStructureLocalService _ddmStructureLocalService;
 	private final FragmentEntryLinkLocalService _fragmentEntryLinkLocalService;
 	private final GroupLocalService _groupLocalService;
 	private final InfoItemReferenceMapper _infoItemReferenceMapper;
@@ -1297,6 +1484,7 @@ public class PortletReferenceRewriter {
 		_layoutPageTemplateStructureLocalService;
 	private final LayoutPageTemplateStructureRelLocalService
 		_layoutPageTemplateStructureRelLocalService;
+	private final ObjectFieldLocalService _objectFieldLocalService;
 	private final Portal _portal;
 	private final PortletPreferencesLocalService
 		_portletPreferencesLocalService;
